@@ -1,4 +1,5 @@
 # Copyright 2026 © — Lovely by Drap & Nizar (・ω・)
+# Compatible with BombSquad 1.7.61+ and 1.8+
 # ba_meta require api 9
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from bauiv1lib.confirm import ConfirmWindow
 from bauiv1lib.popup import PopupMenuWindow
 
 # Updated: 1.8 > 1.9 (Nickname controls added to player info popup)
-__version__ = 'v1.9'
+__version__ = 'v2.0'
 
 
 def _print_exception(msg: str = '') -> None:
@@ -1298,7 +1299,7 @@ class ServerHubWindow:
 
         self._cancel = bui.buttonwidget(
             parent=self._root, position=(P + 6, hy + 7), size=(40, 40),
-            label=bui.charstr(bui.SpecialChar.CLOSE), button_type='square',
+            label=bui.SpecialChar.CLOSE.value, button_type='square',
             autoselect=True, color=pal['accent'], textcolor=pal['text'],
             on_activate_call=self.close)
         bui.containerwidget(edit=self._root, cancel_button=self._cancel)
@@ -1784,7 +1785,7 @@ class _PlayerCard:
         self._btns: List[bui.Widget] = []
         close = bui.buttonwidget(
             parent=root, position=(18, H - 56), size=(38, 38),
-            label=bui.charstr(bui.SpecialChar.CLOSE), button_type='square',
+            label=bui.SpecialChar.CLOSE.value, button_type='square',
             autoselect=True, color=pal['accent'], textcolor=pal['text'], on_activate_call=self.close)
         bui.containerwidget(edit=root, cancel_button=close)
         self._btns.append(close)
@@ -2072,7 +2073,7 @@ class BetterPartyWindow(bui.Window):
 
         self._close_btn = bui.buttonwidget(
             parent=root, position=(P + 6, hy + 7), size=(40, 40),
-            label=bui.charstr(bui.SpecialChar.CLOSE), button_type='square',
+            label=bui.SpecialChar.CLOSE.value, button_type='square',
             autoselect=True, color=pal['accent'], textcolor=pal['text'], on_activate_call=self.close)
         bui.containerwidget(edit=root, cancel_button=self._close_btn)
         self._spark_x0 = P + 6 + 40 + 12
@@ -2162,13 +2163,13 @@ class BetterPartyWindow(bui.Window):
             autoselect=True, v_align='center', corner_scale=0.8)
         self._up_btn = bui.buttonwidget(
             parent=root, position=(ax_up, P + 7), size=(aw, 36),
-            label=bui.charstr(bui.SpecialChar.UP_ARROW),
+            label=bui.SpecialChar.UP_ARROW.value,
             button_type='square', autoselect=True, enable_sound=False,
             color=pal['accent'], textcolor=pal['text'],
             on_activate_call=bui.CallStrict(self._recall, True))
         self._down_btn = bui.buttonwidget(
             parent=root, position=(ax_dn, P + 7), size=(aw, 36),
-            label=bui.charstr(bui.SpecialChar.DOWN_ARROW),
+            label=bui.SpecialChar.DOWN_ARROW.value,
             button_type='square', autoselect=True, enable_sound=False,
             color=pal['accent'], textcolor=pal['text'],
             on_activate_call=bui.CallStrict(self._recall, False))
@@ -3397,7 +3398,30 @@ def _load_friends() -> None:
     exec(compile(src, '<friends>', 'exec'), globals())
 
 
-_load_friends()
+class _FRStub:
+    """Fallback used when the friends module cannot be loaded."""
+    inbox: list = []
+    requests: list = []
+
+def _fr_auto_greet_enabled() -> bool: return False  # noqa: E704
+def _fr_open_profile(_acc: Any) -> None: pass  # noqa: E704
+def _fr_open_inbox() -> None: pass  # noqa: E704
+def _fr_start() -> None: pass  # noqa: E704
+def _fr_stop() -> None: pass  # noqa: E704
+def _fr_check_update() -> None: pass  # noqa: E704
+def _fr_get_nick(_acc: str) -> str: return ''  # noqa: E704
+def _fr_set_nick(_acc: str, _nick: str) -> None: pass  # noqa: E704
+def _fr_make_tabs(_win: Any, _root: Any, _x: float, _y: float, _pal: Any) -> None: pass  # noqa: E704
+def _fr_render(_win: Any, _force: bool = False) -> None: pass  # noqa: E704
+def _fr_restyle(_win: Any, _pal: Any) -> None: pass  # noqa: E704
+def _fr_party_tick(_win: Any) -> None: pass  # noqa: E704
+_FR: Any = _FRStub()
+
+try:
+    _load_friends()
+except Exception:
+    _print_exception('BetterParty: friends module failed to load '
+                     '(friends features disabled)')
 
 
 _mainmenu_hooked = False
