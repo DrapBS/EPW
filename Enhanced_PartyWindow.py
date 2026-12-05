@@ -4035,6 +4035,70 @@ def _party_window_factory(origin: Sequence[float] = (0, 0)):
         return _ORIG_PARTY_WINDOW(origin=origin)
 
 
+def _hot_reload() -> None:
+    """Reload this plugin in-place without restarting the game.
+
+    Called from the logic thread (via pushcall) after the updater writes
+    a new version of the file.  Re-execs the new source into the current
+    module's global namespace so all patched references are refreshed, then
+    re-installs the party-window factory and hooks.
+    """
+    try:
+        import importlib, sys
+        mod_name = __name__
+        if mod_name not in sys.modules:
+            bui.screenmessage('EPW: hot-reload skipped (module not in sys.modules)',
+                              color=(1, 0.7, 0.3))
+            return
+        mod = sys.modules[mod_name]
+        # Re-read the file from disk
+        import inspect, os
+        path = inspect.getfile(mod)
+        if not os.path.isfile(path):
+            bui.screenmessage('EPW: hot-reload skipped (file not found)',
+                              color=(1, 0.7, 0.3))
+            return
+        with open(path, 'r', encoding='utf-8') as _f:
+            new_src = _f.read()
+        # Exec into the module's own namespace — updates all globals in-place
+        exec(compile(new_src, path, 'exec'), vars(mod))  # type: ignore[arg-type]
+        # Re-patch the party window factory and hooks
+        bui_party.PartyWindow = _party_window_factory
+        _install_hooks()
+        bui.screenmessage(f'EPW updated to {__version__} ✓', color=(0.4, 1.0, 0.6))
+        bui.getsound('ding').play()
+    except Exception:
+        _print_exception('BetterParty: hot-reload failed')
+        bui.screenmessage('EPW: hot-reload failed, please restart',
+                          color=(1, 0.5, 0.3))
+
+
+def _watch_for_update(original_mtime: float) -> None:
+    """Background thread: watch the mod file; hot-reload when it changes."""
+    try:
+        import inspect, os, time as _time
+        mod_name = __name__
+        import sys
+        mod = sys.modules.get(mod_name)
+        if mod is None:
+            return
+        path = inspect.getfile(mod)
+        # Poll every 2 seconds for up to 5 minutes
+        deadline = _time.time() + 300
+        while _time.time() < deadline:
+            _time.sleep(2)
+            try:
+                new_mtime = os.path.getmtime(path)
+            except OSError:
+                continue
+            if new_mtime != original_mtime:
+                # File changed — hot-reload from logic thread
+                babase.pushcall(_hot_reload, from_other_thread=True)
+                return
+    except Exception:
+        pass
+
+
 # ba_meta export babase.Plugin
 class BetterPartyPlugin(babase.Plugin):
 
@@ -4042,7 +4106,34 @@ class BetterPartyPlugin(babase.Plugin):
         _fr_install_mainmenu_button()
         _fr_start()
         try:
-            _fr_check_update()
+            # Start file-watcher before triggering the updater so we catch
+            # the new file being written without needing a restart.
+            import inspect, os
+            _mod_path = inspect.getfile(type(self))
+            _mtime = os.path.getmtime(_mod_path)
+            threading.Thread(
+                target=_watch_for_update, args=(_mtime,), daemon=True).start()
+        except Exception:
+            pass
+        try:
+            # Patch pushcall so the encrypted updater's background-thread
+            # calls are automatically forwarded to the logic thread even if
+            # from_other_thread is not set — avoids the RuntimeError crash.
+            _orig_pushcall = babase.pushcall
+            def _safe_pushcall(fn, from_other_thread: bool = False):
+                try:
+                    _orig_pushcall(fn, from_other_thread=True)
+                except Exception:
+                    pass
+            babase.pushcall = _safe_pushcall
+            try:
+                _fr_check_update()
+            finally:
+                # Restore original after a short delay so the update thread
+                # still gets the patched version while it's running.
+                def _restore():
+                    babase.pushcall = _orig_pushcall
+                babase.AppTimer(10.0, _restore)
         except Exception:
             pass
 
