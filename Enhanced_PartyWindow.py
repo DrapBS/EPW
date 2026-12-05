@@ -27,7 +27,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 1.8 > 1.9 (Nickname controls added to player info popup)
 # Updated: 1.9 > 2.0 (1.8.x compat: SpecialChar.value, get_string_width fix)
 # Updated: 2.0 > 2.1 (Reply, Translate, Save features; SpecialChar 1.7.x fix)
-__version__ = 'v2.1'
+# Updated: 2.1 > 2.2 (History arrows restored; fix chat msg duplication; translate errors; dock border)
+__version__ = 'v2.2'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -86,12 +87,12 @@ def _translate_async(text: str, target_lang: str,
                      callback: Any) -> None:
     """Call MyMemory translation API in a background thread.
     target_lang: 2-letter ISO code, or '' to let API auto-detect source→en.
+    callback receives (translated_text, error_code) where error_code is:
+      None = success, 'rate' = rate limited, 'invalid' = bad pair, 'net' = network error
     """
     def _work() -> None:
         try:
             import urllib.request, urllib.parse, json as _json
-            # source is always empty → MyMemory detects it automatically
-            # target defaults to 'en' when target_lang is empty (Auto mode)
             tgt = target_lang if target_lang else 'en'
             params = urllib.parse.urlencode({
                 'q': text,
@@ -100,14 +101,18 @@ def _translate_async(text: str, target_lang: str,
             url = f'https://api.mymemory.translated.net/get?{params}'
             with urllib.request.urlopen(url, timeout=8) as resp:
                 data = _json.loads(resp.read().decode('utf-8', errors='replace'))
+            status = data.get('responseStatus', 200)
             resp_data = data.get('responseData') or {}
             result = resp_data.get('translatedText') or ''
-            # MyMemory sometimes echoes the error message as the translation
+            if status == 429 or 'LIMIT' in str(result).upper():
+                babase.pushcall(lambda: callback(None, 'rate'), from_other_thread=True)
+                return
             if not result or result.upper().startswith('INVALID'):
-                result = None
-            babase.pushcall(lambda: callback(result), from_other_thread=True)
+                babase.pushcall(lambda: callback(None, 'invalid'), from_other_thread=True)
+                return
+            babase.pushcall(lambda: callback(result, None), from_other_thread=True)
         except Exception:
-            babase.pushcall(lambda: callback(None), from_other_thread=True)
+            babase.pushcall(lambda: callback(None, 'net'), from_other_thread=True)
     threading.Thread(target=_work, daemon=True).start()
 
 
@@ -2079,6 +2084,8 @@ class BetterPartyWindow(bui.Window):
         self._reply_bar: Optional[bui.Widget] = None
         self._trans_btn: Optional[bui.Widget] = None
         self._trans_last_press: float = 0.0        # for double-tap detection
+        self._up_btn: Optional[bui.Widget] = None
+        self._down_btn: Optional[bui.Widget] = None
         self._menu_msg: str = ''
         self._menu_msg_widget: Optional[bui.Widget] = None
         self._menu_msg_sender: str = ''
@@ -2088,7 +2095,7 @@ class BetterPartyWindow(bui.Window):
         self._fr_sig: Any = None
         self._fr_cards: List[Any] = []
         self._fr_tabtxt: Dict[str, Any] = {}
-        self._display_old = True
+        self._display_old = False
         self._was_connected = False
         self._was_muted = False
         self._last_title: Any = None
@@ -2113,6 +2120,10 @@ class BetterPartyWindow(bui.Window):
             prevent_main_window_auto_recreate=False)
         try:
             self._build()
+            # Load existing chat history once on open (avoid duplicates from on_chat_message)
+            if not babase.app.config.resolve('Chat Muted'):
+                for _m in bs.get_chat_messages():
+                    self._add_msg(_m)
         except Exception:
             try:
                 bui.containerwidget(edit=self._root_widget, transition='out_scale')
@@ -2132,10 +2143,11 @@ class BetterPartyWindow(bui.Window):
         ros_x = W - P - self.ROSTER_W
         chat_w = ros_x - 8 - chat_x
         quick_w, send_w = 64, 70
+        arrow_w = 28
         qx = P + 8
         sx = W - P - 8 - send_w
-        # No history arrows — text field goes right after Quick button
-        fx_ = qx + quick_w + 6
+        # History arrows (up/down) between Quick and text field
+        fx_ = qx + quick_w + 6 + arrow_w * 2 + 4
         fw = sx - 8 - fx_
         self._geo = dict(hy=hy, cy0=cy0, cy1=cy1, ch=ch, chat_x=chat_x,
                          chat_w=chat_w, ros_x=ros_x, sx=sx, send_w=send_w)
@@ -2206,7 +2218,7 @@ class BetterPartyWindow(bui.Window):
                 size=(self.DOCK_W - 8, ch - 8),
                 color=(0.3, 0.4, 0.5), border_opacity=0.0)
         self._dock_col = bui.columnwidget(
-            parent=self._dock_scroll, border=2, margin=0)
+            parent=self._dock_scroll, border=0, margin=0)
 
         def dock(**kw):
             return bui.buttonwidget(
@@ -2273,6 +2285,21 @@ class BetterPartyWindow(bui.Window):
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=lambda: self._open_list('quick'))
 
+        # ── History arrows ────────────────────────────────────────────────────
+        _ax = qx + quick_w + 6
+        self._up_btn = bui.buttonwidget(
+            parent=root, position=(_ax, P + 7), size=(arrow_w, 36),
+            label=_special_char(bui.SpecialChar.UP_ARROW),
+            button_type='square', autoselect=True,
+            color=pal['accent'], textcolor=pal['text'], text_scale=1.2,
+            on_activate_call=lambda: self._recall(True))
+        self._down_btn = bui.buttonwidget(
+            parent=root, position=(_ax + arrow_w + 2, P + 7), size=(arrow_w, 36),
+            label=_special_char(bui.SpecialChar.DOWN_ARROW),
+            button_type='square', autoselect=True,
+            color=pal['accent'], textcolor=pal['text'], text_scale=1.2,
+            on_activate_call=lambda: self._recall(False))
+
         # ── Text field ────────────────────────────────────────────────────────
         self._text_field = bui.textwidget(
             parent=root, position=(fx_ + 8, P + 6),
@@ -2297,7 +2324,8 @@ class BetterPartyWindow(bui.Window):
         self._accent_btns = [
             self._close_btn, self._menu_btn, self._style_btn, self._ping_btn,
             self._ip_btn, self._save_btn, self._hub_btn, self._cmd_btn,
-            self._trans_btn, self._quick_btn, self._send_btn]
+            self._trans_btn, self._quick_btn, self._up_btn, self._down_btn,
+            self._send_btn]
 
         self._update_timer = bui.AppTimer(
             1.0, bui.WeakCallStrict(self._update), repeat=True)
@@ -2483,9 +2511,17 @@ class BetterPartyWindow(bui.Window):
             # content only (strip "Name: " prefix)
             content = msg.split(':', 1)[1].strip() if ':' in msg else msg
 
-            def _on_result(translated):
+            def _on_result(translated, err):
                 if not translated:
-                    bui.screenmessage('Translation failed', color=(1, 0.5, 0.3))
+                    if err == 'rate':
+                        bui.screenmessage('Translate: rate limit, try later',
+                                          color=(1, 0.7, 0.2))
+                    elif err == 'invalid':
+                        bui.screenmessage('Translate: unsupported language pair',
+                                          color=(1, 0.5, 0.3))
+                    else:
+                        bui.screenmessage('Translate: network error',
+                                          color=(1, 0.5, 0.3))
                     return
                 try:
                     if txt_widget is not None and txt_widget.exists():
@@ -2515,9 +2551,17 @@ class BetterPartyWindow(bui.Window):
             lang_name = cfg.get(_CFG_TRANS_LANG, 'English')
             lang_code = _TRANS_LANGS.get(lang_name, 'en')
 
-            def _on_result(translated):
+            def _on_result(translated, err):
                 if not translated:
-                    bui.screenmessage('Translation failed', color=(1, 0.5, 0.3))
+                    if err == 'rate':
+                        bui.screenmessage('Translate: rate limit, try later',
+                                          color=(1, 0.7, 0.2))
+                    elif err == 'invalid':
+                        bui.screenmessage('Translate: unsupported language pair',
+                                          color=(1, 0.5, 0.3))
+                    else:
+                        bui.screenmessage('Translate: network error',
+                                          color=(1, 0.5, 0.3))
                     return
                 try:
                     bui.textwidget(edit=self._text_field, text=translated)
@@ -3183,15 +3227,14 @@ class BetterPartyWindow(bui.Window):
             if muted != self._was_muted:
                 self._was_muted = muted
                 if not muted:
-                    self._display_old = True
+                    # Reload chat history after unmute (clear first to avoid dups)
+                    self._clear_chat()
+                    for _m in bs.get_chat_messages():
+                        self._add_msg(_m)
             bui.textwidget(edit=self._muted_text,
                            color=(1, 1, 1, 0.35 if muted else 0.0))
             if muted:
                 self._clear_chat()
-            elif self._display_old:
-                for msg in bs.get_chat_messages():
-                    self._add_msg(msg)
-                self._display_old = False
         except Exception:
             pass
 
