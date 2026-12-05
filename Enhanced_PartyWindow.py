@@ -25,7 +25,43 @@ from bauiv1lib.confirm import ConfirmWindow
 from bauiv1lib.popup import PopupMenuWindow
 
 # Updated: 1.8 > 1.9 (Nickname controls added to player info popup)
-__version__ = 'v2.0'
+# Updated: 1.9 > 2.0 (1.8.x compat: SpecialChar.value, get_string_width fix)
+# Updated: 2.0 > 2.1 (Reply, Translate, Save features; SpecialChar 1.7.x fix)
+__version__ = 'v2.1'
+
+# ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
+# In 1.8.7+ calling get_string_width() from the logic thread prints a stack
+# trace for every unique string (including Arabic / emoji player names).
+# The friends renderer calls it internally, so we patch babase to silence it.
+try:
+    _orig_get_string_width = babase.get_string_width
+    def _patched_get_string_width(
+            s: str,
+            suppress_logic_thread_warning: bool = True) -> float:
+        try:
+            return _orig_get_string_width(
+                s, suppress_logic_thread_warning=True)
+        except TypeError:
+            # 1.7.x doesn't have that kwarg — call without it
+            return _orig_get_string_width(s)
+    babase.get_string_width = _patched_get_string_width
+except Exception:
+    pass
+
+
+def _special_char(sc) -> str:
+    """Return the string for a bui.SpecialChar, compatible with 1.7.x and 1.8.x."""
+    try:
+        v = sc.value
+        # On 1.7.x .value is an int — use the old charstr() path
+        if isinstance(v, int):
+            return bui.charstr(sc)
+        return v
+    except Exception:
+        try:
+            return bui.charstr(sc)
+        except Exception:
+            return '?'
 
 
 def _print_exception(msg: str = '') -> None:
@@ -33,6 +69,46 @@ def _print_exception(msg: str = '') -> None:
         logging.exception(msg or 'Unhandled exception')
     except Exception:
         traceback.print_exc()
+
+
+# ── Translation (MyMemory API — free, no key) ─────────────────────────────────
+# 'Auto' = empty source → MyMemory auto-detects (don't pass 'auto' as langpair)
+_TRANS_LANGS = {
+    'Auto': '', 'Arabic': 'ar', 'English': 'en', 'French': 'fr',
+    'Spanish': 'es', 'Russian': 'ru', 'Turkish': 'tr', 'German': 'de',
+    'Chinese': 'zh', 'Portuguese': 'pt', 'Italian': 'it', 'Japanese': 'ja',
+    'Korean': 'ko', 'Indonesian': 'id', 'Persian': 'fa',
+}
+_TRANS_LANG_NAMES = list(_TRANS_LANGS.keys())
+
+
+def _translate_async(text: str, target_lang: str,
+                     callback: Any) -> None:
+    """Call MyMemory translation API in a background thread.
+    target_lang: 2-letter ISO code, or '' to let API auto-detect source→en.
+    """
+    def _work() -> None:
+        try:
+            import urllib.request, urllib.parse, json as _json
+            # source is always empty → MyMemory detects it automatically
+            # target defaults to 'en' when target_lang is empty (Auto mode)
+            tgt = target_lang if target_lang else 'en'
+            params = urllib.parse.urlencode({
+                'q': text,
+                'langpair': f'|{tgt}',
+            })
+            url = f'https://api.mymemory.translated.net/get?{params}'
+            with urllib.request.urlopen(url, timeout=8) as resp:
+                data = _json.loads(resp.read().decode('utf-8', errors='replace'))
+            resp_data = data.get('responseData') or {}
+            result = resp_data.get('translatedText') or ''
+            # MyMemory sometimes echoes the error message as the translation
+            if not result or result.upper().startswith('INVALID'):
+                result = None
+            babase.pushcall(lambda: callback(result), from_other_thread=True)
+        except Exception:
+            babase.pushcall(lambda: callback(None), from_other_thread=True)
+    threading.Thread(target=_work, daemon=True).start()
 
 
 def _get_ping_color(ping_val):
@@ -68,6 +144,9 @@ _CFG_HISTORY = 'BetterParty_ServerHistory'
 _CFG_HUB_TAB = 'BetterParty_HubTab'
 _CFG_HUB_SORT = 'BetterParty_HubSort'
 _CFG_AUTO = 'BetterParty_Auto'
+_CFG_SAVED_MSGS = 'BetterParty_SavedMsgs'      # list of saved chat messages
+_CFG_TRANS_LANG = 'BetterParty_TransLang'      # target language for translation
+_MAX_SAVED_MSGS = 50
 
 _FX_LEVEL_NAMES = ['Off', 'Low', 'High']
 _SPEED_VALUES = [0.5, 1.0, 1.8]
@@ -1007,14 +1086,16 @@ def _options_items() -> Tuple[List[str], List[str]]:
         ag = _fr_auto_greet_enabled()
     except Exception:
         ag = True
+    cur_lang = cfg.get(_CFG_TRANS_LANG, 'English')
     return (['profile', 'mute', 'clear', 'reconnect', 'alerts',
-             'autogreet', 'copyip', 'credits'],
+             'autogreet', 'copyip', 'trans_settings', 'credits'],
             ['Profile',
              'Unmute chat' if muted else 'Mute chat', 'Clear chat',
              f"Auto-reconnect: {'On' if rc else 'Off'}",
              f"Mention alerts: {'On' if al else 'Off'}",
              f"Auto-greet friends: {'On' if ag else 'Off'}",
              'Copy IP:Port',
+             f'🌐 Translate lang: {cur_lang}',
              'Credits'])
 
 
@@ -1064,6 +1145,9 @@ def _options_choice(choice: str, party: Any = None) -> None:
         else:
             bui.screenmessage('Join a server first', color=(1, 1, 0))
             bui.getsound('error').play()
+    elif choice == 'trans_settings':
+        if party is not None:
+            party._show_trans_settings()
     elif choice == 'credits':
         _open_credits()
 
@@ -1299,7 +1383,7 @@ class ServerHubWindow:
 
         self._cancel = bui.buttonwidget(
             parent=self._root, position=(P + 6, hy + 7), size=(40, 40),
-            label=bui.SpecialChar.CLOSE.value, button_type='square',
+            label=_special_char(bui.SpecialChar.CLOSE), button_type='square',
             autoselect=True, color=pal['accent'], textcolor=pal['text'],
             on_activate_call=self.close)
         bui.containerwidget(edit=self._root, cancel_button=self._cancel)
@@ -1785,7 +1869,7 @@ class _PlayerCard:
         self._btns: List[bui.Widget] = []
         close = bui.buttonwidget(
             parent=root, position=(18, H - 56), size=(38, 38),
-            label=bui.SpecialChar.CLOSE.value, button_type='square',
+            label=_special_char(bui.SpecialChar.CLOSE), button_type='square',
             autoselect=True, color=pal['accent'], textcolor=pal['text'], on_activate_call=self.close)
         bui.containerwidget(edit=root, cancel_button=close)
         self._btns.append(close)
@@ -1990,6 +2074,14 @@ class BetterPartyWindow(bui.Window):
         self._recall_i: Optional[int] = None
         self._recall_orig = ''
         self._hl: Optional[Tuple[bui.Widget, str]] = None
+        self._reply_to: Optional[str] = None      # sender name being replied to
+        self._reply_orig: str = ''                 # original message being replied to
+        self._reply_bar: Optional[bui.Widget] = None
+        self._trans_btn: Optional[bui.Widget] = None
+        self._trans_last_press: float = 0.0        # for double-tap detection
+        self._menu_msg: str = ''
+        self._menu_msg_widget: Optional[bui.Widget] = None
+        self._menu_msg_sender: str = ''
         self._roster: Any = None
         self._roster_widgets: List[bui.Widget] = []
         self._ros_tab = 'players'
@@ -2042,20 +2134,20 @@ class BetterPartyWindow(bui.Window):
         quick_w, send_w = 64, 70
         qx = P + 8
         sx = W - P - 8 - send_w
-        aw = 30
-        ax_up = qx + quick_w + 6
-        ax_dn = ax_up + aw + 4
-        fx_ = ax_dn + aw + 8
+        # No history arrows — text field goes right after Quick button
+        fx_ = qx + quick_w + 6
         fw = sx - 8 - fx_
         self._geo = dict(hy=hy, cy0=cy0, cy1=cy1, ch=ch, chat_x=chat_x,
                          chat_w=chat_w, ros_x=ros_x, sx=sx, send_w=send_w)
 
         bh, step = 34, 39
-        dock_y = [cy1 - 5 - bh - i * step for i in range(5)]
         dbx = dock_x + 7
         menu_x = W - P - 6 - 40
         style_x = menu_x - 8 - 64
-        halos = [(dbx + 21, dock_y[2] + 17, 64), (dbx + 21, dock_y[3] + 17, 64),
+        # dock scroll: 6 buttons (ping,ip,save,hub,cmd,translate)
+        _dock_btn_count = 6
+        _dock_content_h = _dock_btn_count * (bh + 5) + 4
+        halos = [(dbx + 21, cy1 - 5 - bh * 3, 64),
                  (sx + send_w / 2, P + 25, 92), (style_x + 32, hy + 27, 100)]
 
         self._skin = _Skin(
@@ -2073,7 +2165,7 @@ class BetterPartyWindow(bui.Window):
 
         self._close_btn = bui.buttonwidget(
             parent=root, position=(P + 6, hy + 7), size=(40, 40),
-            label=bui.SpecialChar.CLOSE.value, button_type='square',
+            label=_special_char(bui.SpecialChar.CLOSE), button_type='square',
             autoselect=True, color=pal['accent'], textcolor=pal['text'], on_activate_call=self.close)
         bui.containerwidget(edit=root, cancel_button=self._close_btn)
         self._spark_x0 = P + 6 + 40 + 12
@@ -2100,21 +2192,46 @@ class BetterPartyWindow(bui.Window):
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=self._on_style_press)
 
-        def dock(i, **kw):
+        # ── Dock: scrollable column of icon buttons ───────────────────────────
+        try:
+            _dock_scroll_kw: dict = dict(capture_arrows=True)
+            self._dock_scroll = bui.scrollwidget(
+                parent=root, position=(dock_x + 4, cy0 + 4),
+                size=(self.DOCK_W - 8, ch - 8),
+                color=(0.3, 0.4, 0.5), border_opacity=0.0,
+                **_dock_scroll_kw)
+        except TypeError:
+            self._dock_scroll = bui.scrollwidget(
+                parent=root, position=(dock_x + 4, cy0 + 4),
+                size=(self.DOCK_W - 8, ch - 8),
+                color=(0.3, 0.4, 0.5), border_opacity=0.0)
+        self._dock_col = bui.columnwidget(
+            parent=self._dock_scroll, border=2, margin=0)
+
+        def dock(**kw):
             return bui.buttonwidget(
-                parent=root, position=(dbx, dock_y[i]), size=(42, bh),
-                button_type='square', autoselect=True, color=pal['accent'], textcolor=pal['text'],
-                **kw)
-        self._ping_btn = dock(0, label='--', text_scale=0.95,
+                parent=self._dock_col, size=(42, bh),
+                button_type='square', autoselect=True,
+                color=pal['accent'], textcolor=pal['text'], **kw)
+
+        self._ping_btn = dock(label='--', text_scale=0.95,
                               on_activate_call=self._share_ping)
-        self._ip_btn = dock(1, label='IP', text_scale=1.05,
+        self._ip_btn = dock(label='IP', text_scale=1.05,
                             on_activate_call=self._share_ip)
-        self._save_btn = dock(2, label='', icon=bui.gettexture('star'),
+        self._save_btn = dock(label='', icon=bui.gettexture('star'),
                               iconscale=1.0, on_activate_call=self._save_server)
-        self._hub_btn = dock(3, label='', icon=bui.gettexture('logIcon'),
+        self._hub_btn = dock(label='', icon=bui.gettexture('logIcon'),
                              iconscale=1.0, on_activate_call=self._open_hub)
-        self._cmd_btn = dock(4, label='/', text_scale=1.3,
+        self._cmd_btn = dock(label='/', text_scale=1.3,
                              on_activate_call=lambda: self._open_list('cmds'))
+        # Translate button in dock — icon: chTitleChar3 (falls back to text)
+        try:
+            _trans_icon = bui.gettexture('chTitleChar3')
+            self._trans_btn = dock(label='', icon=_trans_icon, iconscale=1.1,
+                                   on_activate_call=self._on_trans_btn)
+        except Exception:
+            self._trans_btn = dock(label='Tr', text_scale=0.9,
+                                   on_activate_call=self._on_trans_btn)
 
         self._chat_w = chat_w - 10
         self._scroll = bui.scrollwidget(
@@ -2155,24 +2272,15 @@ class BetterPartyWindow(bui.Window):
             label='Quick', button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=lambda: self._open_list('quick'))
+
+        # ── Text field ────────────────────────────────────────────────────────
         self._text_field = bui.textwidget(
             parent=root, position=(fx_ + 8, P + 6),
-            size=((fw - 16) / 0.8, (self.FOOT_H - 12) / 0.8), editable=True,
-            text='', maxwidth=(fw - 24) / 0.8, shadow=0.3, flatness=1.0,
+            size=((fw - 16) / 0.8, (self.FOOT_H - 12) / 0.8),
+            editable=True, text='', maxwidth=(fw - 24) / 0.8,
+            shadow=0.3, flatness=1.0,
             description=bui.Lstr(resource='partyWindow.chatMessageText'),
             autoselect=True, v_align='center', corner_scale=0.8)
-        self._up_btn = bui.buttonwidget(
-            parent=root, position=(ax_up, P + 7), size=(aw, 36),
-            label=bui.SpecialChar.UP_ARROW.value,
-            button_type='square', autoselect=True, enable_sound=False,
-            color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=bui.CallStrict(self._recall, True))
-        self._down_btn = bui.buttonwidget(
-            parent=root, position=(ax_dn, P + 7), size=(aw, 36),
-            label=bui.SpecialChar.DOWN_ARROW.value,
-            button_type='square', autoselect=True, enable_sound=False,
-            color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=bui.CallStrict(self._recall, False))
         self._send_btn = bui.buttonwidget(
             parent=root, position=(sx, P + 7), size=(send_w, 36),
             label=bui.Lstr(resource='partyWindow.sendText'),
@@ -2189,7 +2297,7 @@ class BetterPartyWindow(bui.Window):
         self._accent_btns = [
             self._close_btn, self._menu_btn, self._style_btn, self._ping_btn,
             self._ip_btn, self._save_btn, self._hub_btn, self._cmd_btn,
-            self._quick_btn, self._send_btn, self._up_btn, self._down_btn]
+            self._trans_btn, self._quick_btn, self._send_btn]
 
         self._update_timer = bui.AppTimer(
             1.0, bui.WeakCallStrict(self._update), repeat=True)
@@ -2282,7 +2390,7 @@ class BetterPartyWindow(bui.Window):
             size=(900, 15), text=msg, autoselect=True,
             maxwidth=self._chat_w * 0.94, shadow=0.3, flatness=1.0,
             color=self._msg_color(msg), selectable=True,
-            on_activate_call=bui.CallStrict(self._copy_msg, msg))
+            on_activate_call=bui.CallStrict(self._show_msg_menu, msg))
         self._chat_rows.append(txt)
         self._chat_msgs.append(msg)
         while len(self._chat_rows) > 60:
@@ -2291,7 +2399,261 @@ class BetterPartyWindow(bui.Window):
             if self._hl is not None and self._hl[0] is old:
                 self._hl = None
             old.delete()
+        # keep reference to txt widget so translate can update it
+        setattr(txt, '_msg_ref', [msg])
         bui.containerwidget(edit=self._col, visible_child=txt)
+
+    # ── Message context menu ──────────────────────────────────────────────────
+
+    def _show_msg_menu(self, msg: str) -> None:
+        """Show Reply / Translate / Save / Copy popup for a chat message."""
+        try:
+            # find txt widget for in-place translate
+            txt_widget: Optional[bui.Widget] = None
+            for i, m in enumerate(self._chat_msgs):
+                if m == msg and i < len(self._chat_rows):
+                    txt_widget = self._chat_rows[i]
+                    break
+
+            sender = msg.split(':', 1)[0].strip() if ':' in msg else ''
+
+            choices = ['reply', 'translate', 'save', 'copy']
+            display = ['↩ Reply', 'Translate', '☆ Save', 'Copy']
+
+            # Store for _msg_menu_choice callback
+            self._menu_msg = msg
+            self._menu_msg_widget = txt_widget
+            self._menu_msg_sender = sender or 'Unknown'
+
+            self._popup('msg_menu', None, choices, display, choices[0])
+        except Exception:
+            _print_exception('BetterParty: _show_msg_menu error')
+
+    # ── Reply feature ─────────────────────────────────────────────────────────
+
+    def _start_reply(self, sender: str, orig_msg: str) -> None:
+        """Show the reply bar above the text field."""
+        try:
+            self._reply_to = sender
+            self._reply_orig = orig_msg
+            self._cancel_reply()  # remove old bar if any
+            root = self._root_widget
+            W, P = self._W, self.PAD
+            by = P + self.FOOT_H + 2
+            bar_w = W - 2 * P - 8
+            # reply bar container
+            bar = bui.containerwidget(
+                parent=root, position=(P + 4, by), size=(bar_w, 20),
+                background=False)
+            self._reply_bar = bar
+            label = f'↩ Replying to {sender}'
+            bui.textwidget(
+                parent=bar, position=(4, 2), size=(bar_w - 48, 16),
+                text=label, scale=0.55, h_align='left', v_align='center',
+                color=(0.6, 0.9, 1.0), maxwidth=bar_w - 52)
+            bui.buttonwidget(
+                parent=bar, position=(bar_w - 44, 0), size=(40, 20),
+                label='✕', button_type='square', autoselect=True,
+                color=(0.4, 0.3, 0.3), textcolor=(1.0, 0.6, 0.6),
+                text_scale=0.7, on_activate_call=self._cancel_reply)
+        except Exception:
+            _print_exception('BetterParty: _start_reply error')
+
+    def _cancel_reply(self) -> None:
+        """Remove the reply bar and clear reply state."""
+        try:
+            if self._reply_bar is not None:
+                try:
+                    self._reply_bar.delete()
+                except Exception:
+                    pass
+                self._reply_bar = None
+            self._reply_to = None
+        except Exception:
+            pass
+
+    # ── Translate message in-place ────────────────────────────────────────────
+
+    def _do_translate_msg(self, msg: str, txt_widget: Optional[Any]) -> None:
+        """Translate a chat message and update its widget in-place."""
+        try:
+            cfg = babase.app.config
+            lang_name = cfg.get(_CFG_TRANS_LANG, 'English')
+            lang_code = _TRANS_LANGS.get(lang_name, 'en')
+            # content only (strip "Name: " prefix)
+            content = msg.split(':', 1)[1].strip() if ':' in msg else msg
+
+            def _on_result(translated):
+                if not translated:
+                    bui.screenmessage('Translation failed', color=(1, 0.5, 0.3))
+                    return
+                try:
+                    if txt_widget is not None and txt_widget.exists():
+                        prefix = msg.split(':', 1)[0] + ': ' if ':' in msg else ''
+                        bui.textwidget(edit=txt_widget,
+                                       text=prefix + translated)
+                    bui.screenmessage(f'Translated → {lang_name}',
+                                      color=(0.4, 1.0, 0.6))
+                except Exception:
+                    _print_exception('BetterParty: translate update error')
+
+            _translate_async(content, lang_code, _on_result)
+            bui.screenmessage('Translating…', color=(0.7, 0.9, 1.0))
+        except Exception:
+            _print_exception('BetterParty: _do_translate_msg error')
+
+    # ── Translate compose field ───────────────────────────────────────────────
+
+    def _translate_field(self) -> None:
+        """Translate whatever is in the text field in-place."""
+        try:
+            text = (bui.textwidget(query=self._text_field) or '').strip()
+            if not text:
+                bui.screenmessage('Nothing to translate', color=(1, 1, 0))
+                return
+            cfg = babase.app.config
+            lang_name = cfg.get(_CFG_TRANS_LANG, 'English')
+            lang_code = _TRANS_LANGS.get(lang_name, 'en')
+
+            def _on_result(translated):
+                if not translated:
+                    bui.screenmessage('Translation failed', color=(1, 0.5, 0.3))
+                    return
+                try:
+                    bui.textwidget(edit=self._text_field, text=translated)
+                    bui.screenmessage(f'→ {lang_name}', color=(0.4, 1.0, 0.6))
+                except Exception:
+                    pass
+
+            _translate_async(text, lang_code, _on_result)
+            bui.screenmessage('Translating…', color=(0.7, 0.9, 1.0))
+        except Exception:
+            _print_exception('BetterParty: _translate_field error')
+
+    def _on_trans_btn(self) -> None:
+        """Single press = translate field; double press = settings popup."""
+        now = time.time()
+        if now - getattr(self, '_trans_last_press', 0.0) < 0.45:
+            self._trans_last_press = 0.0
+            self._show_trans_settings()
+        else:
+            self._trans_last_press = now
+            self._translate_field()
+
+    def _show_trans_settings(self) -> None:
+        """Open translate-target language picker using the mod's PopupMenuWindow."""
+        try:
+            cfg = babase.app.config
+            cur = cfg.get(_CFG_TRANS_LANG, 'English')
+            self._popup_type = 'trans_lang'
+            self._menu_popup = PopupMenuWindow(
+                position=(self._W / 2, self._H / 2),
+                scale=_popup_scale(),
+                choices=_TRANS_LANG_NAMES,
+                choices_display=_creat_Lstr_list(_TRANS_LANG_NAMES),
+                current_choice=cur,
+                delegate=self)
+        except Exception:
+            _print_exception('BetterParty: _show_trans_settings error')
+
+    # ── Save message ──────────────────────────────────────────────────────────
+
+    def _save_msg(self, msg: str) -> None:
+        """Save a chat message to babase.app.config."""
+        try:
+            import datetime
+            cfg = babase.app.config
+            saved: list = cfg.get(_CFG_SAVED_MSGS, [])
+            # format: "senderName • content at YYYY/MM/DD:HH:MM"
+            sender = msg.split(':', 1)[0].strip() if ':' in msg else ''
+            content = msg.split(':', 1)[1].strip() if ':' in msg else msg
+            now = datetime.datetime.now()
+            ts = now.strftime('%Y/%m/%d:%H:%M')
+            entry = f'{sender} • {content} at {ts}'
+            # avoid exact duplicates
+            if entry not in saved:
+                saved.append(entry)
+            # keep newest 50
+            if len(saved) > _MAX_SAVED_MSGS:
+                saved = saved[-_MAX_SAVED_MSGS:]
+            cfg[_CFG_SAVED_MSGS] = saved
+            cfg.commit()
+            bui.screenmessage('Message saved ☆', color=(1.0, 0.9, 0.3))
+            bui.getsound('ding').play()
+        except Exception:
+            _print_exception('BetterParty: _save_msg error')
+
+    # ── Saved messages viewer ─────────────────────────────────────────────────
+
+    def _open_saved_msgs(self) -> None:
+        """Show saved messages; clicking one sends it."""
+        try:
+            root = self._root_widget
+            W, H = self._W, self._H
+            cfg = babase.app.config
+            saved: list = cfg.get(_CFG_SAVED_MSGS, [])
+            pw, ph = min(W - 40, 420), min(H - 40, 500)
+            px = W / 2 - pw / 2
+            py = H / 2 - ph / 2
+            pop = bui.containerwidget(
+                parent=root, position=(px, py), size=(pw, ph),
+                is_top_level_window=True, background=True,
+                color=(0.15, 0.15, 0.2), corner_radius=12)
+
+            def _close_pop():
+                try:
+                    pop.delete()
+                except Exception:
+                    pass
+
+            bui.textwidget(
+                parent=pop, position=(pw / 2, ph - 20), size=(0, 0),
+                text='Saved Messages', scale=0.75, h_align='center',
+                v_align='center', color=(0.9, 0.95, 1.0))
+
+            bui.buttonwidget(
+                parent=pop, position=(pw - 36, ph - 36), size=(30, 30),
+                label='✕', button_type='square', autoselect=True,
+                color=(0.4, 0.3, 0.3), textcolor=(1.0, 0.6, 0.6),
+                text_scale=0.7, on_activate_call=_close_pop)
+
+            if not saved:
+                bui.textwidget(
+                    parent=pop, position=(pw / 2, ph / 2), size=(0, 0),
+                    text='No saved messages yet', scale=0.6,
+                    h_align='center', v_align='center',
+                    color=(0.6, 0.6, 0.7))
+                bui.containerwidget(edit=pop,
+                                    on_outside_click_call=_close_pop)
+                return
+
+            scroll = bui.scrollwidget(
+                parent=pop, position=(8, 8), size=(pw - 16, ph - 46),
+                color=(0.3, 0.4, 0.5), border_opacity=0.0)
+            col = bui.columnwidget(parent=scroll, border=2, margin=0)
+            for entry in reversed(saved):
+                e = entry  # capture
+
+                def _send_saved(ent=e):
+                    _close_pop()
+                    # extract content (after " • " and before " at ")
+                    try:
+                        content = ent.split(' • ', 1)[1].rsplit(' at ', 1)[0]
+                    except Exception:
+                        content = ent
+                    bui.textwidget(edit=self._text_field, text=content)
+
+                bui.textwidget(
+                    parent=col, h_align='left', v_align='center',
+                    scale=0.55, size=(pw - 32, 20),
+                    text=entry, autoselect=True,
+                    maxwidth=(pw - 36) / 0.55, shadow=0.2, flatness=1.0,
+                    color=(0.88, 0.92, 1.0), selectable=True,
+                    on_activate_call=_send_saved)
+
+            bui.containerwidget(edit=pop, on_outside_click_call=_close_pop)
+        except Exception:
+            _print_exception('BetterParty: _open_saved_msgs error')
 
     def _copy_msg(self, msg: str) -> None:
         if bui.clipboard_is_supported():
@@ -2371,7 +2733,19 @@ class BetterPartyWindow(bui.Window):
         elif text == '.save':
             self._save_server()
         else:
-            bs.chatmessage(text)
+            if self._reply_to is not None:
+                # Send reply quote then user message
+                orig_content = ''
+                try:
+                    orig_content = self._reply_orig.split(':', 1)[1].strip() \
+                        if ':' in self._reply_orig else self._reply_orig
+                except Exception:
+                    pass
+                bs.chatmessage(f'> {self._reply_to} | {orig_content}')
+                bs.chatmessage(text)
+                self._cancel_reply()
+            else:
+                bs.chatmessage(text)
         bui.textwidget(edit=self._text_field, text='')
         self._recall_i = None
         self._clear_highlight()
@@ -2441,8 +2815,13 @@ class BetterPartyWindow(bui.Window):
     def _popup(self, kind: str, widget, choices: List[str],
                display: List[str], current: str) -> None:
         self._popup_type = kind
+        if widget is None:
+            # centre of window
+            pos = (self._W / 2, self._H / 2)
+        else:
+            pos = widget.get_screen_space_center()
         self._menu_popup = PopupMenuWindow(
-            position=widget.get_screen_space_center(), scale=_popup_scale(),
+            position=pos, scale=_popup_scale(),
             choices=choices, choices_display=_creat_Lstr_list(display),
             current_choice=current, delegate=self)
 
@@ -2463,6 +2842,13 @@ class BetterPartyWindow(bui.Window):
                 self._list_choice(t, choice)
             elif t in ('quick_rm', 'cmds_rm'):
                 self._list_remove_choice(t, choice)
+            elif t == 'msg_menu':
+                self._msg_menu_choice(choice)
+            elif t == 'trans_lang':
+                cfg = babase.app.config
+                cfg[_CFG_TRANS_LANG] = choice
+                cfg.commit()
+                bui.screenmessage(f'Translate → {choice}', color=(0.5, 1.0, 0.6))
         except Exception:
             _print_exception('popup choice failed')
 
@@ -2474,6 +2860,20 @@ class BetterPartyWindow(bui.Window):
         _options_choice(choice, self)
         if choice == 'mute':
             self._update()
+
+    def _msg_menu_choice(self, choice: str) -> None:
+        """Handle reply/translate/save/copy choice from message context menu."""
+        msg = getattr(self, '_menu_msg', '')
+        widget = getattr(self, '_menu_msg_widget', None)
+        sender = getattr(self, '_menu_msg_sender', 'Unknown')
+        if choice == 'reply':
+            self._start_reply(sender, msg)
+        elif choice == 'translate':
+            self._do_translate_msg(msg, widget)
+        elif choice == 'save':
+            self._save_msg(msg)
+        elif choice == 'copy':
+            self._copy_msg(msg)
 
     def _on_member_press(self, cid, is_host: bool, widget, name: str) -> None:
         self._popup_cid = cid
@@ -2587,7 +2987,10 @@ class BetterPartyWindow(bui.Window):
             return '???'
 
     def _rebuild_roster(self) -> None:
-        _fr_render(self, True)
+        try:
+            _fr_render(self, True)
+        except Exception:
+            _print_exception('BetterParty: _fr_render error')
 
     def _append_to_field(self, text: str) -> None:
         cur = bui.textwidget(query=self._text_field) or ''
