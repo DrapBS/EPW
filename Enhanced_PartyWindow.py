@@ -28,7 +28,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 1.9 > 2.0 (1.8.x compat: SpecialChar.value, get_string_width fix)
 # Updated: 2.0 > 2.1 (Reply, Translate, Save features; SpecialChar 1.7.x fix)
 # Updated: 2.1 > 2.2 (History arrows restored; fix chat msg duplication; translate errors; dock border)
-__version__ = 'v2.2'
+# Updated: 2.2 > 2.3 (Fix Widget setattr crash; Google Translate; src+tgt per others/yours; Freaku-style settings)
+__version__ = 'v2.3'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -72,47 +73,77 @@ def _print_exception(msg: str = '') -> None:
         traceback.print_exc()
 
 
-# ── Translation (MyMemory API — free, no key) ─────────────────────────────────
-# 'Auto' = empty source → MyMemory auto-detects (don't pass 'auto' as langpair)
+# ── Translation (Google Translate webpage — free, no API key) ─────────────────
 _TRANS_LANGS = {
-    'Auto': '', 'Arabic': 'ar', 'English': 'en', 'French': 'fr',
-    'Spanish': 'es', 'Russian': 'ru', 'Turkish': 'tr', 'German': 'de',
-    'Chinese': 'zh', 'Portuguese': 'pt', 'Italian': 'it', 'Japanese': 'ja',
-    'Korean': 'ko', 'Indonesian': 'id', 'Persian': 'fa',
+    'Auto Detect': 'auto',
+    'Arabic': 'ar', 'Chinese (simplified)': 'zh-CN',
+    'Chinese (traditional)': 'zh-TW', 'Croatian': 'hr',
+    'Czech': 'cs', 'Danish': 'da', 'Dutch': 'nl',
+    'English': 'en', 'Esperanto': 'eo', 'Finnish': 'fi',
+    'French': 'fr', 'German': 'de', 'Greek': 'el',
+    'Hindi': 'hi', 'Hungarian': 'hu', 'Indonesian': 'id',
+    'Italian': 'it', 'Japanese': 'ja', 'Korean': 'ko',
+    'Malay': 'ms', 'Malayalam': 'ml', 'Marathi': 'mr',
+    'Persian': 'fa', 'Polish': 'pl', 'Portuguese': 'pt',
+    'Romanian': 'ro', 'Russian': 'ru', 'Serbian': 'sr',
+    'Slovak': 'sk', 'Spanish': 'es', 'Swedish': 'sv',
+    'Tagalog': 'tl', 'Tamil': 'ta', 'Telugu': 'te',
+    'Thai': 'th', 'Turkish': 'tr', 'Ukrainian': 'uk',
+    'Vietnamese': 'vi',
 }
-_TRANS_LANG_NAMES = list(_TRANS_LANGS.keys())
+# Sorted with Auto Detect first
+_TRANS_LANG_NAMES = ['Auto Detect'] + sorted(
+    k for k in _TRANS_LANGS if k != 'Auto Detect')
+
+# Config keys for source/target of others' messages and your own field
+_CFG_TRANS_SRC_O = 'BetterParty_TransSrcO'   # source for others' msgs
+_CFG_TRANS_TGT_O = 'BetterParty_TransTgtO'   # target for others' msgs
+_CFG_TRANS_SRC_Y = 'BetterParty_TransSrcY'   # source for your field
+_CFG_TRANS_TGT_Y = 'BetterParty_TransTgtY'   # target for your field
 
 
 def _translate_async(text: str, target_lang: str,
-                     callback: Any) -> None:
-    """Call MyMemory translation API in a background thread.
-    target_lang: 2-letter ISO code, or '' to let API auto-detect source→en.
-    callback receives (translated_text, error_code) where error_code is:
-      None = success, 'rate' = rate limited, 'invalid' = bad pair, 'net' = network error
+                     callback: Any,
+                     source_lang: str = 'auto') -> None:
+    """Translate text via Google Translate (webpage scrape, no API key needed).
+    target_lang: Google lang code e.g. 'en', 'ar'.  '' → 'en'.
+    source_lang: Google lang code or 'auto' (default).
+    callback(translated: str | None, err: str | None)
+      err: None=ok, 'net'=network error, 'parse'=parse error
     """
     def _work() -> None:
         try:
-            import urllib.request, urllib.parse, json as _json
+            import urllib.request, urllib.parse
             tgt = target_lang if target_lang else 'en'
-            params = urllib.parse.urlencode({
-                'q': text,
-                'langpair': f'|{tgt}',
-            })
-            url = f'https://api.mymemory.translated.net/get?{params}'
-            with urllib.request.urlopen(url, timeout=8) as resp:
-                data = _json.loads(resp.read().decode('utf-8', errors='replace'))
-            status = data.get('responseStatus', 200)
-            resp_data = data.get('responseData') or {}
-            result = resp_data.get('translatedText') or ''
-            if status == 429 or 'LIMIT' in str(result).upper():
-                babase.pushcall(lambda: callback(None, 'rate'), from_other_thread=True)
+            src = source_lang if source_lang else 'auto'
+            quoted = urllib.parse.quote(text)
+            url = f'https://translate.google.com/m?tl={tgt}&sl={src}&q={quoted}'
+            req = urllib.request.Request(
+                url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                html = resp.read().decode('utf-8', errors='replace')
+            marker = '"result-container">'
+            start = html.find(marker)
+            if start == -1:
+                babase.pushcall(lambda: callback(None, 'parse'),
+                                from_other_thread=True)
                 return
-            if not result or result.upper().startswith('INVALID'):
-                babase.pushcall(lambda: callback(None, 'invalid'), from_other_thread=True)
+            start += len(marker)
+            end = html.find('</div>', start)
+            result = html[start:end] if end != -1 else html[start:start + 500]
+            for esc, ch in [('&#39;', "'"), ('&quot;', '"'),
+                             ('&amp;', '&'), ('&lt;', '<'), ('&gt;', '>')]:
+                result = result.replace(esc, ch)
+            result = result.strip()
+            if not result:
+                babase.pushcall(lambda: callback(None, 'parse'),
+                                from_other_thread=True)
                 return
-            babase.pushcall(lambda: callback(result, None), from_other_thread=True)
+            babase.pushcall(lambda: callback(result, None),
+                            from_other_thread=True)
         except Exception:
-            babase.pushcall(lambda: callback(None, 'net'), from_other_thread=True)
+            babase.pushcall(lambda: callback(None, 'net'),
+                            from_other_thread=True)
     threading.Thread(target=_work, daemon=True).start()
 
 
@@ -1091,7 +1122,8 @@ def _options_items() -> Tuple[List[str], List[str]]:
         ag = _fr_auto_greet_enabled()
     except Exception:
         ag = True
-    cur_lang = cfg.get(_CFG_TRANS_LANG, 'English')
+    tgt_o = cfg.get(_CFG_TRANS_TGT_O, 'English')
+    tgt_y = cfg.get(_CFG_TRANS_TGT_Y, 'English')
     return (['profile', 'mute', 'clear', 'reconnect', 'alerts',
              'autogreet', 'copyip', 'trans_settings', 'credits'],
             ['Profile',
@@ -1100,7 +1132,7 @@ def _options_items() -> Tuple[List[str], List[str]]:
              f"Mention alerts: {'On' if al else 'Off'}",
              f"Auto-greet friends: {'On' if ag else 'Off'}",
              'Copy IP:Port',
-             f'🌐 Translate lang: {cur_lang}',
+             f'🌐 Translate: others→{tgt_o} / yours→{tgt_y}',
              'Credits'])
 
 
@@ -2427,8 +2459,6 @@ class BetterPartyWindow(bui.Window):
             if self._hl is not None and self._hl[0] is old:
                 self._hl = None
             old.delete()
-        # keep reference to txt widget so translate can update it
-        setattr(txt, '_msg_ref', [msg])
         bui.containerwidget(edit=self._col, visible_child=txt)
 
     # ── Message context menu ──────────────────────────────────────────────────
@@ -2506,34 +2536,32 @@ class BetterPartyWindow(bui.Window):
         """Translate a chat message and update its widget in-place."""
         try:
             cfg = babase.app.config
-            lang_name = cfg.get(_CFG_TRANS_LANG, 'English')
-            lang_code = _TRANS_LANGS.get(lang_name, 'en')
+            src_name = cfg.get(_CFG_TRANS_SRC_O, 'Auto Detect')
+            tgt_name = cfg.get(_CFG_TRANS_TGT_O, 'English')
+            src_code = _TRANS_LANGS.get(src_name, 'auto')
+            tgt_code = _TRANS_LANGS.get(tgt_name, 'en')
+            if tgt_code == 'auto':
+                tgt_code = 'en'
             # content only (strip "Name: " prefix)
             content = msg.split(':', 1)[1].strip() if ':' in msg else msg
+            prefix = msg.split(':', 1)[0] + ': ' if ':' in msg else ''
 
             def _on_result(translated, err):
                 if not translated:
-                    if err == 'rate':
-                        bui.screenmessage('Translate: rate limit, try later',
-                                          color=(1, 0.7, 0.2))
-                    elif err == 'invalid':
-                        bui.screenmessage('Translate: unsupported language pair',
-                                          color=(1, 0.5, 0.3))
-                    else:
-                        bui.screenmessage('Translate: network error',
-                                          color=(1, 0.5, 0.3))
+                    bui.screenmessage(
+                        'Translate: network error' if err == 'net'
+                        else 'Translate: failed to parse response',
+                        color=(1, 0.5, 0.3))
                     return
                 try:
                     if txt_widget is not None and txt_widget.exists():
-                        prefix = msg.split(':', 1)[0] + ': ' if ':' in msg else ''
                         bui.textwidget(edit=txt_widget,
                                        text=prefix + translated)
-                    bui.screenmessage(f'Translated → {lang_name}',
-                                      color=(0.4, 1.0, 0.6))
+                    bui.screenmessage(f'→ {tgt_name}', color=(0.4, 1.0, 0.6))
                 except Exception:
                     _print_exception('BetterParty: translate update error')
 
-            _translate_async(content, lang_code, _on_result)
+            _translate_async(content, tgt_code, _on_result, src_code)
             bui.screenmessage('Translating…', color=(0.7, 0.9, 1.0))
         except Exception:
             _print_exception('BetterParty: _do_translate_msg error')
@@ -2548,28 +2576,27 @@ class BetterPartyWindow(bui.Window):
                 bui.screenmessage('Nothing to translate', color=(1, 1, 0))
                 return
             cfg = babase.app.config
-            lang_name = cfg.get(_CFG_TRANS_LANG, 'English')
-            lang_code = _TRANS_LANGS.get(lang_name, 'en')
+            src_name = cfg.get(_CFG_TRANS_SRC_Y, 'Auto Detect')
+            tgt_name = cfg.get(_CFG_TRANS_TGT_Y, 'English')
+            src_code = _TRANS_LANGS.get(src_name, 'auto')
+            tgt_code = _TRANS_LANGS.get(tgt_name, 'en')
+            if tgt_code == 'auto':
+                tgt_code = 'en'
 
             def _on_result(translated, err):
                 if not translated:
-                    if err == 'rate':
-                        bui.screenmessage('Translate: rate limit, try later',
-                                          color=(1, 0.7, 0.2))
-                    elif err == 'invalid':
-                        bui.screenmessage('Translate: unsupported language pair',
-                                          color=(1, 0.5, 0.3))
-                    else:
-                        bui.screenmessage('Translate: network error',
-                                          color=(1, 0.5, 0.3))
+                    bui.screenmessage(
+                        'Translate: network error' if err == 'net'
+                        else 'Translate: failed to parse response',
+                        color=(1, 0.5, 0.3))
                     return
                 try:
                     bui.textwidget(edit=self._text_field, text=translated)
-                    bui.screenmessage(f'→ {lang_name}', color=(0.4, 1.0, 0.6))
+                    bui.screenmessage(f'→ {tgt_name}', color=(0.4, 1.0, 0.6))
                 except Exception:
                     pass
 
-            _translate_async(text, lang_code, _on_result)
+            _translate_async(text, tgt_code, _on_result, src_code)
             bui.screenmessage('Translating…', color=(0.7, 0.9, 1.0))
         except Exception:
             _print_exception('BetterParty: _translate_field error')
@@ -2585,18 +2612,77 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translate-target language picker using the mod's PopupMenuWindow."""
+        """Open translation settings window (Freaku-style: src/tgt for others + yours)."""
         try:
+            from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
-            cur = cfg.get(_CFG_TRANS_LANG, 'English')
-            self._popup_type = 'trans_lang'
-            self._menu_popup = PopupMenuWindow(
-                position=(self._W / 2, self._H / 2),
-                scale=_popup_scale(),
-                choices=_TRANS_LANG_NAMES,
-                choices_display=_creat_Lstr_list(_TRANS_LANG_NAMES),
-                current_choice=cur,
-                delegate=self)
+            W, H = self._W, self._H
+            pw, ph = min(W - 40, 460), 240
+            px, py = W / 2 - pw / 2, H / 2 - ph / 2
+            root = self._root_widget
+
+            win = bui.containerwidget(
+                parent=bui.get_special_widget('overlay_stack'),
+                size=(pw, ph), transition='in_scale',
+                scale=_popup_scale() * 0.9,
+                on_outside_click_call=lambda: bui.containerwidget(
+                    edit=win, transition='out_scale'))
+
+            def _lbl(text, x, y, maxw=90):
+                bui.textwidget(parent=win, position=(x, y), size=(0, 0),
+                               text=text, scale=0.65, h_align='left',
+                               v_align='center', color=(0.9, 0.95, 1.0),
+                               maxwidth=maxw)
+
+            def _arrow(x, y):
+                bui.textwidget(parent=win, position=(x, y), size=(0, 0),
+                               text=_special_char(bui.SpecialChar.RIGHT_ARROW),
+                               scale=0.9, h_align='center', v_align='center',
+                               color=(0.6, 0.8, 1.0))
+
+            # row y positions
+            ry1, ry2 = ph - 60, ph - 140
+
+            _lbl("Others' chat:", 10, ry1)
+            _lbl("Your field:", 10, ry2)
+            _arrow(pw / 2, ry1)
+            _arrow(pw / 2, ry2)
+
+            bsz = (pw / 2 - 30, 28)
+
+            # Others source
+            _PM(parent=win, position=(10, ry1 - 14),
+                choices=_TRANS_LANG_NAMES, button_size=bsz,
+                current_choice=cfg.get(_CFG_TRANS_SRC_O, 'Auto Detect'),
+                on_value_change_call=lambda v: (
+                    cfg.__setitem__(_CFG_TRANS_SRC_O, v), cfg.commit()))
+            # Others target (no Auto Detect)
+            _tgt_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
+            _PM(parent=win, position=(pw / 2 + 16, ry1 - 14),
+                choices=_tgt_names, button_size=bsz,
+                current_choice=cfg.get(_CFG_TRANS_TGT_O, 'English'),
+                on_value_change_call=lambda v: (
+                    cfg.__setitem__(_CFG_TRANS_TGT_O, v), cfg.commit()))
+
+            # Your source
+            _PM(parent=win, position=(10, ry2 - 14),
+                choices=_TRANS_LANG_NAMES, button_size=bsz,
+                current_choice=cfg.get(_CFG_TRANS_SRC_Y, 'Auto Detect'),
+                on_value_change_call=lambda v: (
+                    cfg.__setitem__(_CFG_TRANS_SRC_Y, v), cfg.commit()))
+            # Your target (no Auto Detect)
+            _PM(parent=win, position=(pw / 2 + 16, ry2 - 14),
+                choices=_tgt_names, button_size=bsz,
+                current_choice=cfg.get(_CFG_TRANS_TGT_Y, 'English'),
+                on_value_change_call=lambda v: (
+                    cfg.__setitem__(_CFG_TRANS_TGT_Y, v), cfg.commit()))
+
+            # Close button
+            bui.buttonwidget(parent=win, position=(pw / 2 - 40, 10),
+                             size=(80, 28), label='Close',
+                             button_type='square', autoselect=True,
+                             on_activate_call=lambda: bui.containerwidget(
+                                 edit=win, transition='out_scale'))
         except Exception:
             _print_exception('BetterParty: _show_trans_settings error')
 
@@ -2889,10 +2975,7 @@ class BetterPartyWindow(bui.Window):
             elif t == 'msg_menu':
                 self._msg_menu_choice(choice)
             elif t == 'trans_lang':
-                cfg = babase.app.config
-                cfg[_CFG_TRANS_LANG] = choice
-                cfg.commit()
-                bui.screenmessage(f'Translate → {choice}', color=(0.5, 1.0, 0.6))
+                pass  # handled inline by PopupMenu callbacks in _show_trans_settings
         except Exception:
             _print_exception('popup choice failed')
 
