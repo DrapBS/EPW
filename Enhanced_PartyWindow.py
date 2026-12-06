@@ -30,7 +30,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.1 > 2.2 (History arrows restored; fix chat msg duplication; translate errors; dock border)
 # Updated: 2.2 > 2.3 (Fix Widget setattr crash; Google Translate; src+tgt per others/yours; Freaku-style settings)
 # Updated: 2.3 > 2.4 (Trans: MyMemory+Google dual fallback, SSL proxy fix; settings UI redesign; chat border removed)
-__version__ = 'v2.4'
+# Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
+__version__ = 'v2.5'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -106,71 +107,79 @@ _CFG_TRANS_TGT_Y = 'BetterParty_TransTgtY'   # target for your field
 def _translate_async(text: str, target_lang: str,
                      callback: Any,
                      source_lang: str = 'auto') -> None:
-    """Translate text. Tries MyMemory API first (reliable), falls back to
-    Google Translate webpage scrape.
-    target_lang: Google/MyMemory lang code e.g. 'en', 'ar'.  '' → 'en'.
-    source_lang: lang code or 'auto' (default).
+    """Translate text using multiple fallback methods.
+    target_lang: lang code e.g. 'en', 'ar'. '' → 'en'.
+    source_lang: lang code or 'auto'.
     callback(translated: str | None, err: str | None)
-      err: None=ok, 'net'=network error, 'parse'=parse error
     """
     def _work() -> None:
-        import urllib.request, urllib.parse, ssl
+        import urllib.request, urllib.parse, ssl, json as _json
         tgt = target_lang if target_lang else 'en'
         src = source_lang if source_lang else 'auto'
 
-        # Build an SSL context that uses the proxy's CA bundle if available
-        try:
-            ctx = ssl.create_default_context(cafile='/root/.ccr/ca-bundle.crt')
-        except Exception:
-            ctx = ssl.create_default_context()
-
         def _do_callback(val, err):
-            babase.pushcall(lambda: callback(val, err), from_other_thread=True)
+            try:
+                babase.pushcall(lambda: callback(val, err),
+                                from_other_thread=True)
+            except Exception:
+                pass
 
-        # ── Method 1: MyMemory API (simple JSON, usually works in-game) ──
+        def _open(url, headers, timeout=8):
+            """Try urlopen with verified SSL, fallback to unverified."""
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                return urllib.request.urlopen(req, timeout=timeout)
+            except ssl.SSLError:
+                ctx = ssl.create_default_context()
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+            except Exception:
+                # Last resort: unverified
+                ctx = ssl.create_default_context()
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+                return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+
+        # ── Method 1: MyMemory API ──────────────────────────────────────────
         try:
-            lang_pair = f'{src}|{tgt}' if src != 'auto' else f'|{tgt}'
-            q_mm = urllib.parse.quote(text[:500])
-            url_mm = f'https://api.mymemory.translated.net/get?q={q_mm}&langpair={lang_pair}'
-            req_mm = urllib.request.Request(
-                url_mm,
-                headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'})
-            with urllib.request.urlopen(req_mm, timeout=8, context=ctx) as r:
-                import json as _json
+            lang_pair = f'{src}|{tgt}' if src != 'auto' else f'en|{tgt}'
+            q = urllib.parse.quote(text[:500])
+            url = (f'https://api.mymemory.translated.net/get'
+                   f'?q={q}&langpair={lang_pair}')
+            with _open(url, {'User-Agent': 'Mozilla/5.0',
+                             'Accept': 'application/json'}) as r:
                 data = _json.loads(r.read().decode('utf-8', errors='replace'))
             status = data.get('responseStatus', 0)
-            translated = (data.get('responseData') or {}).get('translatedText', '')
-            if status == 200 and translated and 'INVALID' not in translated.upper():
-                _do_callback(translated.strip(), None)
+            txt = (data.get('responseData') or {}).get('translatedText', '')
+            if status == 200 and txt and 'INVALID' not in txt.upper():
+                _do_callback(txt.strip(), None)
                 return
         except Exception:
             pass
 
-        # ── Method 2: Google Translate mobile page (no API key) ──
+        # ── Method 2: Google Translate mobile page ─────────────────────────
         try:
-            quoted = urllib.parse.quote(text)
-            url_g = f'https://translate.google.com/m?tl={tgt}&sl={src}&q={quoted}'
-            req_g = urllib.request.Request(
-                url_g,
-                headers={'User-Agent': 'Mozilla/5.0 (Android 10; Mobile)'})
-            with urllib.request.urlopen(req_g, timeout=10, context=ctx) as r:
+            q = urllib.parse.quote(text)
+            url = f'https://translate.google.com/m?tl={tgt}&sl={src}&q={q}'
+            with _open(url, {'User-Agent':
+                             'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36'
+                             ' Chrome/91.0.4472.120 Mobile Safari/537.36'}) as r:
                 html = r.read().decode('utf-8', errors='replace')
             marker = '"result-container">'
             start = html.find(marker)
-            if start == -1:
-                _do_callback(None, 'parse')
-                return
-            start += len(marker)
-            end = html.find('</div>', start)
-            result = html[start:end] if end != -1 else html[start:start + 500]
-            for esc, ch in [('&#39;', "'"), ('&quot;', '"'),
-                             ('&amp;', '&'), ('&lt;', '<'), ('&gt;', '>')]:
-                result = result.replace(esc, ch)
-            result = result.strip()
-            if result:
-                _do_callback(result, None)
-            else:
-                _do_callback(None, 'parse')
+            if start != -1:
+                start += len(marker)
+                end = html.find('</div>', start)
+                result = html[start:end] if end != -1 else html[start:start+500]
+                for esc, ch in [('&#39;', "'"), ('&quot;', '"'),
+                                 ('&amp;', '&'), ('&lt;', '<'), ('&gt;', '>')]:
+                    result = result.replace(esc, ch)
+                result = result.strip()
+                if result:
+                    _do_callback(result, None)
+                    return
+            _do_callback(None, 'parse')
         except Exception:
             _do_callback(None, 'net')
 
@@ -1496,7 +1505,7 @@ class ServerHubWindow:
             size=(list_w - 12, list_h - 12), color=(0.4, 0.6, 0.3),
             border_opacity=0.0)
         self._col = bui.columnwidget(
-            parent=self._scroll, border=2,
+            parent=self._scroll, border=0,
             left_border=_row_left(self._sx_name, 0.85), margin=0)
 
         bx = side_x + 8
@@ -2326,7 +2335,7 @@ class BetterPartyWindow(bui.Window):
             border_opacity=0.0)
         self._ros_sx = self.ROSTER_W - 34
         self._rcol = bui.columnwidget(
-            parent=self._rscroll, border=2,
+            parent=self._rscroll, border=0,
             left_border=_row_left(self._ros_sx, 0.62), margin=0)
         self._empty_ros = bui.textwidget(
             parent=root, position=(ros_x + self.ROSTER_W / 2, cy0 + ch / 2 - 10),
@@ -2646,7 +2655,7 @@ class BetterPartyWindow(bui.Window):
         try:
             from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
-            pal = self._pal
+            pal = _palette(self._color)
 
             # Window dimensions
             pw, ph = 500, 280
