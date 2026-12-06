@@ -29,7 +29,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.0 > 2.1 (Reply, Translate, Save features; SpecialChar 1.7.x fix)
 # Updated: 2.1 > 2.2 (History arrows restored; fix chat msg duplication; translate errors; dock border)
 # Updated: 2.2 > 2.3 (Fix Widget setattr crash; Google Translate; src+tgt per others/yours; Freaku-style settings)
-__version__ = 'v2.3'
+# Updated: 2.3 > 2.4 (Trans: MyMemory+Google dual fallback, SSL proxy fix; settings UI redesign; chat border removed)
+__version__ = 'v2.4'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -105,28 +106,59 @@ _CFG_TRANS_TGT_Y = 'BetterParty_TransTgtY'   # target for your field
 def _translate_async(text: str, target_lang: str,
                      callback: Any,
                      source_lang: str = 'auto') -> None:
-    """Translate text via Google Translate (webpage scrape, no API key needed).
-    target_lang: Google lang code e.g. 'en', 'ar'.  '' → 'en'.
-    source_lang: Google lang code or 'auto' (default).
+    """Translate text. Tries MyMemory API first (reliable), falls back to
+    Google Translate webpage scrape.
+    target_lang: Google/MyMemory lang code e.g. 'en', 'ar'.  '' → 'en'.
+    source_lang: lang code or 'auto' (default).
     callback(translated: str | None, err: str | None)
       err: None=ok, 'net'=network error, 'parse'=parse error
     """
     def _work() -> None:
+        import urllib.request, urllib.parse, ssl
+        tgt = target_lang if target_lang else 'en'
+        src = source_lang if source_lang else 'auto'
+
+        # Build an SSL context that uses the proxy's CA bundle if available
         try:
-            import urllib.request, urllib.parse
-            tgt = target_lang if target_lang else 'en'
-            src = source_lang if source_lang else 'auto'
+            ctx = ssl.create_default_context(cafile='/root/.ccr/ca-bundle.crt')
+        except Exception:
+            ctx = ssl.create_default_context()
+
+        def _do_callback(val, err):
+            babase.pushcall(lambda: callback(val, err), from_other_thread=True)
+
+        # ── Method 1: MyMemory API (simple JSON, usually works in-game) ──
+        try:
+            lang_pair = f'{src}|{tgt}' if src != 'auto' else f'|{tgt}'
+            q_mm = urllib.parse.quote(text[:500])
+            url_mm = f'https://api.mymemory.translated.net/get?q={q_mm}&langpair={lang_pair}'
+            req_mm = urllib.request.Request(
+                url_mm,
+                headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'})
+            with urllib.request.urlopen(req_mm, timeout=8, context=ctx) as r:
+                import json as _json
+                data = _json.loads(r.read().decode('utf-8', errors='replace'))
+            status = data.get('responseStatus', 0)
+            translated = (data.get('responseData') or {}).get('translatedText', '')
+            if status == 200 and translated and 'INVALID' not in translated.upper():
+                _do_callback(translated.strip(), None)
+                return
+        except Exception:
+            pass
+
+        # ── Method 2: Google Translate mobile page (no API key) ──
+        try:
             quoted = urllib.parse.quote(text)
-            url = f'https://translate.google.com/m?tl={tgt}&sl={src}&q={quoted}'
-            req = urllib.request.Request(
-                url, headers={'User-Agent': 'Mozilla/5.0'})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                html = resp.read().decode('utf-8', errors='replace')
+            url_g = f'https://translate.google.com/m?tl={tgt}&sl={src}&q={quoted}'
+            req_g = urllib.request.Request(
+                url_g,
+                headers={'User-Agent': 'Mozilla/5.0 (Android 10; Mobile)'})
+            with urllib.request.urlopen(req_g, timeout=10, context=ctx) as r:
+                html = r.read().decode('utf-8', errors='replace')
             marker = '"result-container">'
             start = html.find(marker)
             if start == -1:
-                babase.pushcall(lambda: callback(None, 'parse'),
-                                from_other_thread=True)
+                _do_callback(None, 'parse')
                 return
             start += len(marker)
             end = html.find('</div>', start)
@@ -135,15 +167,13 @@ def _translate_async(text: str, target_lang: str,
                              ('&amp;', '&'), ('&lt;', '<'), ('&gt;', '>')]:
                 result = result.replace(esc, ch)
             result = result.strip()
-            if not result:
-                babase.pushcall(lambda: callback(None, 'parse'),
-                                from_other_thread=True)
-                return
-            babase.pushcall(lambda: callback(result, None),
-                            from_other_thread=True)
+            if result:
+                _do_callback(result, None)
+            else:
+                _do_callback(None, 'parse')
         except Exception:
-            babase.pushcall(lambda: callback(None, 'net'),
-                            from_other_thread=True)
+            _do_callback(None, 'net')
+
     threading.Thread(target=_work, daemon=True).start()
 
 
@@ -2283,7 +2313,7 @@ class BetterPartyWindow(bui.Window):
             size=(chat_w - 10, ch - 10), color=(0.4, 0.6, 0.3),
             border_opacity=0.0)
         self._col = bui.columnwidget(
-            parent=self._scroll, border=2, left_border=_CHAT_LEFT, margin=0)
+            parent=self._scroll, border=0, left_border=_CHAT_LEFT, margin=0)
         self._muted_text = bui.textwidget(
             parent=root, position=(chat_x + chat_w / 2, cy0 + ch / 2),
             size=(0, 0), h_align='center', v_align='center',
@@ -2612,77 +2642,115 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translation settings window (Freaku-style: src/tgt for others + yours)."""
+        """Open translation settings window — styled to match EPW palette."""
         try:
             from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
-            W, H = self._W, self._H
-            pw, ph = min(W - 40, 460), 240
-            px, py = W / 2 - pw / 2, H / 2 - ph / 2
-            root = self._root_widget
+            pal = self._pal
+
+            # Window dimensions
+            pw, ph = 500, 280
+            scale = _popup_scale() * 0.85
 
             win = bui.containerwidget(
                 parent=bui.get_special_widget('overlay_stack'),
                 size=(pw, ph), transition='in_scale',
-                scale=_popup_scale() * 0.9,
+                scale=scale,
+                color=(0.18, 0.22, 0.28),
                 on_outside_click_call=lambda: bui.containerwidget(
                     edit=win, transition='out_scale'))
 
-            def _lbl(text, x, y, maxw=90):
-                bui.textwidget(parent=win, position=(x, y), size=(0, 0),
-                               text=text, scale=0.65, h_align='left',
-                               v_align='center', color=(0.9, 0.95, 1.0),
-                               maxwidth=maxw)
+            # Title bar background strip
+            bui.imagewidget(parent=win, position=(0, ph - 52),
+                            size=(pw, 52), opacity=0.35,
+                            color=pal.get('accent', (0.3, 0.6, 0.9)),
+                            texture=bui.gettexture('uiAtlas'))
 
-            def _arrow(x, y):
+            # Title text
+            bui.textwidget(parent=win, position=(pw / 2, ph - 26),
+                           size=(0, 0), text='Translation Settings',
+                           scale=0.85, h_align='center', v_align='center',
+                           color=(1.0, 1.0, 1.0), shadow=1.0, flatness=0.5,
+                           maxwidth=pw - 20)
+
+            # Divider line
+            bui.imagewidget(parent=win, position=(10, ph - 56),
+                            size=(pw - 20, 2), opacity=0.3,
+                            color=(0.6, 0.8, 1.0),
+                            texture=bui.gettexture('uiAtlas'))
+
+            # Row label helper
+            def _section_lbl(text, x, y):
+                bui.textwidget(parent=win, position=(x, y), size=(0, 0),
+                               text=text, scale=0.6, h_align='left',
+                               v_align='center',
+                               color=(0.65, 0.78, 0.95),
+                               maxwidth=100)
+
+            def _arrow_lbl(x, y):
                 bui.textwidget(parent=win, position=(x, y), size=(0, 0),
                                text=_special_char(bui.SpecialChar.RIGHT_ARROW),
-                               scale=0.9, h_align='center', v_align='center',
-                               color=(0.6, 0.8, 1.0))
+                               scale=1.0, h_align='center', v_align='center',
+                               color=pal.get('accent', (0.5, 0.75, 1.0)))
 
-            # row y positions
-            ry1, ry2 = ph - 60, ph - 140
+            # Layout: two rows — Others / Yours
+            col_w = (pw - 60) / 2   # width of each dropdown column
+            lbl_x = 14
+            src_x = 14
+            arr_x = src_x + col_w + 8
+            tgt_x = arr_x + 22
+            btn_h = 34
+            # Row 1: Others
+            ry1_lbl = ph - 90
+            ry1_btn = ry1_lbl - btn_h // 2 - 4
+            # Row 2: Yours
+            ry2_lbl = ph - 160
+            ry2_btn = ry2_lbl - btn_h // 2 - 4
 
-            _lbl("Others' chat:", 10, ry1)
-            _lbl("Your field:", 10, ry2)
-            _arrow(pw / 2, ry1)
-            _arrow(pw / 2, ry2)
+            _section_lbl("Others' messages", lbl_x, ry1_lbl + 10)
+            _section_lbl('Your text field', lbl_x, ry2_lbl + 10)
+            _arrow_lbl(arr_x, ry1_lbl)
+            _arrow_lbl(arr_x, ry2_lbl)
 
-            bsz = (pw / 2 - 30, 28)
+            bsz = (col_w, btn_h)
+            _tgt_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
 
-            # Others source
-            _PM(parent=win, position=(10, ry1 - 14),
+            # Others → source
+            _PM(parent=win, position=(src_x, ry1_btn),
                 choices=_TRANS_LANG_NAMES, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_SRC_O, 'Auto Detect'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_SRC_O, v), cfg.commit()))
-            # Others target (no Auto Detect)
-            _tgt_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
-            _PM(parent=win, position=(pw / 2 + 16, ry1 - 14),
+            # Others → target
+            _PM(parent=win, position=(tgt_x, ry1_btn),
                 choices=_tgt_names, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_TGT_O, 'English'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_TGT_O, v), cfg.commit()))
 
-            # Your source
-            _PM(parent=win, position=(10, ry2 - 14),
+            # Yours → source
+            _PM(parent=win, position=(src_x, ry2_btn),
                 choices=_TRANS_LANG_NAMES, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_SRC_Y, 'Auto Detect'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_SRC_Y, v), cfg.commit()))
-            # Your target (no Auto Detect)
-            _PM(parent=win, position=(pw / 2 + 16, ry2 - 14),
+            # Yours → target
+            _PM(parent=win, position=(tgt_x, ry2_btn),
                 choices=_tgt_names, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_TGT_Y, 'English'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_TGT_Y, v), cfg.commit()))
 
-            # Close button
-            bui.buttonwidget(parent=win, position=(pw / 2 - 40, 10),
-                             size=(80, 28), label='Close',
-                             button_type='square', autoselect=True,
-                             on_activate_call=lambda: bui.containerwidget(
-                                 edit=win, transition='out_scale'))
+            # Close button — styled
+            bui.buttonwidget(
+                parent=win, position=(pw / 2 - 55, 14),
+                size=(110, 36), label='Close',
+                button_type='square', autoselect=True,
+                color=pal.get('accent', (0.3, 0.55, 0.8)),
+                textcolor=(1.0, 1.0, 1.0),
+                on_activate_call=lambda: bui.containerwidget(
+                    edit=win, transition='out_scale'))
+
         except Exception:
             _print_exception('BetterParty: _show_trans_settings error')
 
