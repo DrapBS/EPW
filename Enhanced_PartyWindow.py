@@ -32,7 +32,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.3 > 2.4 (Trans: MyMemory+Google dual fallback, SSL proxy fix; settings UI redesign; chat border removed)
 # Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
 # Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
-__version__ = 'v2.6'
+# Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
+__version__ = 'v2.7'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2673,168 +2674,145 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translation settings — Freaku-style layout with EPW colors."""
+        """Open translation settings — pixel-perfect Freaku layout.
+
+        Freaku's make() uses containerwidget(size=(0,0), stack_offset=(-10,-50))
+        with coordinates centered around (0,0): origin at top-left is (-387,-120),
+        so bottom-right is (293, 260).  Canvas = 680×380.
+        We use size=(680,380) and shift every coord by (+387, +120) to make
+        all positions positive, then place the window via stack_offset.
+        """
         try:
             from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
 
-            # ── Freaku layout constants (from make() in translate.py) ─────────
-            # Base canvas: 680×380, header at y=185 h=75, content below
-            # We scale everything to fit nicely in-game
-            SCALE = 0.72
-            CW, CH = int(680 * SCALE), int(380 * SCALE)   # ~489 × 273
-            HH = int(75 * SCALE)                            # header height ~54
-            pw, ph = CW, CH
+            # Freaku canvas size (exact)
+            CW, CH = 680, 380
+            # Offset to convert Freaku coords → positive: add (387, 120)
+            OX, OY = 387, 120
 
-            # Green accent color (Freaku's teal)
-            TEAL  = (0.0, 1.0, 0.67)
+            TEAL     = (0.0, 1.0, 0.67)
             TEAL_DIM = (0.0, 0.65, 0.37)
-            BG    = (0.15, 0.15, 0.15)
-            PURPLE_BTN = (0.52, 0.0, 0.78)
-            BLUE_BTN   = (0.0, 0.0, 1.0)
+            BG       = (0.15, 0.15, 0.15)
 
             win = bui.containerwidget(
                 parent=bui.get_special_widget('overlay_stack'),
-                size=(pw, ph), transition='in_scale',
-                scale=_popup_scale() * 0.9,
+                size=(CW, CH),
+                transition='in_scale',
+                scale=_popup_scale() * 0.65,   # scale down so it fits screen
                 color=BG,
+                stack_offset=(-10.0, -50.0),   # same as Freaku
                 on_outside_click_call=lambda: bui.containerwidget(
                     edit=win, transition='out_scale'))
 
-            # ── Header bar (teal, 30% opacity) ───────────────────────────────
-            header_y = ph - HH
-            bui.imagewidget(parent=win, position=(0, header_y),
-                            size=(pw, HH), opacity=0.30,
-                            color=TEAL, texture=bui.gettexture('uiAtlas'))
+            def _iw(pos, size, color, opacity=1.0):
+                bui.imagewidget(parent=win,
+                                position=(pos[0] + OX, pos[1] + OY),
+                                size=size, color=color, opacity=opacity,
+                                texture=bui.gettexture('uiAtlas'))
 
-            # Header left accent line (vertical)
-            bui.imagewidget(parent=win, position=(int(83 * SCALE), header_y),
-                            size=(int(5 * SCALE), HH), opacity=0.30,
-                            color=TEAL, texture=bui.gettexture('uiAtlas'))
+            def _tw(pos, size, text, scale, color, big=False, shadow=0,
+                    h_align='left', v_align='center'):
+                bui.textwidget(parent=win,
+                               position=(pos[0] + OX, pos[1] + OY),
+                               size=size, text=text, scale=scale,
+                               color=color, shadow=shadow, big=big,
+                               h_align=h_align, v_align=v_align)
 
-            # Header bottom line
-            bui.imagewidget(parent=win, position=(0, header_y),
-                            size=(pw, max(2, int(5 * SCALE))), opacity=0.30,
-                            color=TEAL, texture=bui.gettexture('uiAtlas'))
+            # ── imagewidget1: dark background ─────────────────────────────────
+            _iw((-387.0, -120.0), (680.0, 380.0), BG)
 
-            # "Settings" small label (top-right of header)
-            bui.textwidget(parent=win,
-                           position=(pw - int(69 * SCALE), header_y + int(4 * SCALE)),
-                           size=(int(100 * SCALE), int(30 * SCALE)),
-                           text='Settings', scale=0.7 * SCALE * 1.5,
-                           h_align='left', v_align='center',
-                           color=TEAL_DIM, shadow=0)
+            # ── imagewidget2: header bar teal fill ────────────────────────────
+            _iw((-387.0, 185.0), (680.0, 75.0), TEAL, opacity=0.3)
 
-            # "TRANSLATE" big title
-            bui.textwidget(parent=win,
-                           position=(int(50 * SCALE), header_y + int(21 * SCALE)),
-                           size=(int(100 * SCALE), int(30 * SCALE)),
-                           text='TRANSLATE', scale=1.4,
-                           h_align='left', v_align='center',
-                           color=TEAL, shadow=0, flatness=0.5)
+            # ── imagewidget3: vertical accent stripe ──────────────────────────
+            _iw((-304.0, 185.0), (5.0, 75.0), TEAL, opacity=0.3)
 
-            # Close (X) button
+            # ── imagewidget4: header bottom line ──────────────────────────────
+            _iw((-387.0, 185.0), (680.0, 5.0), TEAL, opacity=0.3)
+
+            # ── buttonwidget1: close (X) button ───────────────────────────────
             bui.buttonwidget(parent=win,
-                             position=(4, header_y + int(7 * SCALE)),
-                             size=(int(60 * SCALE), int(60 * SCALE)),
-                             label='', button_type='square', autoselect=True,
+                             position=(-370.0 + OX, 194.0 + OY),
+                             size=(60.0, 60.0),
+                             label='✕', button_type='square', autoselect=True,
                              color=(1.0, 0.0, 0.0),
                              textcolor=(1.0, 1.0, 1.0),
                              on_activate_call=lambda: bui.containerwidget(
                                  edit=win, transition='out_scale'))
 
-            # ── Row layout ────────────────────────────────────────────────────
-            # Two rows: Others (top) and You (bottom)
-            # Freaku y positions scaled: Others label≈146, You label≈6
-            # In our window (ph=273, header_y=219): content spans 0..header_y
-            # Others row center: header_y - 45;  You row center: header_y - 115
-            others_y = header_y - 42
-            you_y    = header_y - 112
+            # ── textwidget1: "Settings" label ─────────────────────────────────
+            _tw((-69.0, 189.0), (100, 30), 'Settings',
+                scale=1.0, color=TEAL_DIM)
 
-            icon_w = int(60 * SCALE)
-            lbl_x  = int(10 * SCALE)
+            # ── textwidget2: "Translate" big title ────────────────────────────
+            _tw((-257.0, 206.0), (100, 30), 'Translate',
+                scale=1.75, color=TEAL, big=True)
 
-            # "Others" label + icon
-            bui.textwidget(parent=win,
-                           position=(lbl_x, others_y + 6),
-                           size=(int(100 * SCALE), int(30 * SCALE)),
-                           text='Others', scale=1.0,
-                           h_align='left', v_align='center',
-                           color=(1.0, 1.0, 1.0), shadow=0)
+            # ── textwidget3: "You" row label ──────────────────────────────────
+            _tw((-350.0, 6.0), (100, 30), 'You',
+                scale=1.3, color=(1.0, 1.0, 1.0))
+
+            # ── textwidget4: "Others" row label ───────────────────────────────
+            _tw((-350.0, 146.0), (100, 30), 'Others',
+                scale=1.3, color=(1.0, 1.0, 1.0))
+
+            # ── imagewidget5: You icon (cute spaz) ───────────────────────────
             try:
                 bui.imagewidget(parent=win,
-                                position=(lbl_x + int(65 * SCALE), others_y),
-                                size=(icon_w, icon_w),
-                                texture=bui.gettexture('users_button'))
-            except Exception:
-                pass
-
-            # "You" label + icon
-            bui.textwidget(parent=win,
-                           position=(lbl_x, you_y + 6),
-                           size=(int(100 * SCALE), int(30 * SCALE)),
-                           text='You', scale=1.0,
-                           h_align='left', v_align='center',
-                           color=(1.0, 1.0, 1.0), shadow=0)
-            try:
-                bui.imagewidget(parent=win,
-                                position=(lbl_x + int(45 * SCALE), you_y - 4),
-                                size=(icon_w, icon_w),
+                                position=(-310.0 + OX, -10.0 + OY),
+                                size=(60.0, 60.0),
                                 texture=bui.gettexture('cuteSpaz'))
             except Exception:
                 pass
 
-            # ── Dropdowns ─────────────────────────────────────────────────────
-            # "FROM" buttons: purple (left column)
-            # "TO" buttons: blue (right column)
-            # Layout matches Freaku: from_x≈-354 → scaled left, to_x≈16 → scaled right
-            # In 0-based coords: from column starts at ~lbl_x+icon_w+10
-            from_x = int(10 * SCALE) + icon_w + int(20 * SCALE)
-            to_x   = from_x + int(230 * SCALE) + int(30 * SCALE)
-            btn_w  = int(220 * SCALE)
-            btn_h  = int(60 * SCALE)
+            # ── imagewidget6: Others icon (users button) ──────────────────────
+            try:
+                bui.imagewidget(parent=win,
+                                position=(-270.0 + OX, 125.0 + OY),
+                                size=(60.0, 60.0),
+                                texture=bui.gettexture('usersButton'))
+            except Exception:
+                pass
 
-            # "TO" label between columns
-            mid_x = from_x + btn_w + int(6 * SCALE)
-            bui.textwidget(parent=win,
-                           position=(mid_x, others_y + 6),
-                           size=(int(30 * SCALE), int(30 * SCALE)),
-                           text='TO', scale=0.9,
-                           h_align='center', v_align='center',
-                           color=(1.0, 1.0, 1.0), shadow=0)
-            bui.textwidget(parent=win,
-                           position=(mid_x, you_y + 6),
-                           size=(int(30 * SCALE), int(30 * SCALE)),
-                           text='TO', scale=0.9,
-                           h_align='center', v_align='center',
-                           color=(1.0, 1.0, 1.0), shadow=0)
+            # ── textwidget5/6: "TO" labels ────────────────────────────────────
+            _tw((-74.0, 80.0),  (100, 30), 'TO', scale=1.0,
+                color=(1.0, 1.0, 1.0), big=True)
+            _tw((-74.0, -60.0), (100, 30), 'TO', scale=1.0,
+                color=(1.0, 1.0, 1.0), big=True)
 
-            bsz_from = (btn_w, btn_h)
-            bsz_to   = (btn_w, btn_h)
+            # ── Dropdowns (replace buttonwidget2-5) ───────────────────────────
             _tgt_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
+            bsz = (230.0, 60.0)
 
-            # Others FROM (purple)
-            _PM(parent=win, position=(from_x, others_y - btn_h // 2 + 4),
-                choices=_TRANS_LANG_NAMES, button_size=bsz_from,
+            # Others FROM  (purple, position of buttonwidget5: -354, 61)
+            _PM(parent=win,
+                position=(-354.0 + OX, 61.0 + OY),
+                choices=_TRANS_LANG_NAMES, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_SRC_O, 'Auto Detect'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_SRC_O, v), cfg.commit()))
-            # Others TO (blue)
-            _PM(parent=win, position=(to_x, others_y - btn_h // 2 + 4),
-                choices=_tgt_names, button_size=bsz_to,
+
+            # Others TO  (blue, position of buttonwidget3: 16, 61)
+            _PM(parent=win,
+                position=(16.0 + OX, 61.0 + OY),
+                choices=_tgt_names, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_TGT_O, 'English'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_TGT_O, v), cfg.commit()))
 
-            # You FROM (purple)
-            _PM(parent=win, position=(from_x, you_y - btn_h // 2 + 4),
-                choices=_TRANS_LANG_NAMES, button_size=bsz_from,
+            # You FROM  (purple, position of buttonwidget4: -354, -79)
+            _PM(parent=win,
+                position=(-354.0 + OX, -79.0 + OY),
+                choices=_TRANS_LANG_NAMES, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_SRC_Y, 'Auto Detect'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_SRC_Y, v), cfg.commit()))
-            # You TO (blue)
-            _PM(parent=win, position=(to_x, you_y - btn_h // 2 + 4),
-                choices=_tgt_names, button_size=bsz_to,
+
+            # You TO  (blue, position of buttonwidget2: 16, -79)
+            _PM(parent=win,
+                position=(16.0 + OX, -79.0 + OY),
+                choices=_tgt_names, button_size=bsz,
                 current_choice=cfg.get(_CFG_TRANS_TGT_Y, 'English'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_TGT_Y, v), cfg.commit()))
