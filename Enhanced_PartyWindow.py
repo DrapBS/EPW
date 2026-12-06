@@ -31,7 +31,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.2 > 2.3 (Fix Widget setattr crash; Google Translate; src+tgt per others/yours; Freaku-style settings)
 # Updated: 2.3 > 2.4 (Trans: MyMemory+Google dual fallback, SSL proxy fix; settings UI redesign; chat border removed)
 # Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
-__version__ = 'v2.5'
+# Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
+__version__ = 'v2.6'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -107,7 +108,7 @@ _CFG_TRANS_TGT_Y = 'BetterParty_TransTgtY'   # target for your field
 def _translate_async(text: str, target_lang: str,
                      callback: Any,
                      source_lang: str = 'auto') -> None:
-    """Translate text using multiple fallback methods.
+    """Translate text. Tries 3 methods in order until one succeeds.
     target_lang: lang code e.g. 'en', 'ar'. '' → 'en'.
     source_lang: lang code or 'auto'.
     callback(translated: str | None, err: str | None)
@@ -116,6 +117,7 @@ def _translate_async(text: str, target_lang: str,
         import urllib.request, urllib.parse, ssl, json as _json
         tgt = target_lang if target_lang else 'en'
         src = source_lang if source_lang else 'auto'
+        last_err = 'net'
 
         def _do_callback(val, err):
             try:
@@ -124,47 +126,65 @@ def _translate_async(text: str, target_lang: str,
             except Exception:
                 pass
 
-        def _open(url, headers, timeout=8):
-            """Try urlopen with verified SSL, fallback to unverified."""
+        def _fetch(url, headers, timeout=10):
+            """Fetch URL, trying verified then unverified SSL."""
             req = urllib.request.Request(url, headers=headers)
+            # 1) normal verified
             try:
                 return urllib.request.urlopen(req, timeout=timeout)
-            except ssl.SSLError:
-                ctx = ssl.create_default_context()
-                ctx.check_hostname = False
-                ctx.verify_mode = ssl.CERT_NONE
-                return urllib.request.urlopen(req, timeout=timeout, context=ctx)
             except Exception:
-                # Last resort: unverified
-                ctx = ssl.create_default_context()
-                ctx.check_hostname = False
-                ctx.verify_mode = ssl.CERT_NONE
-                return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+                pass
+            # 2) unverified SSL (Android proxy replaces certs)
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
 
-        # ── Method 1: MyMemory API ──────────────────────────────────────────
+        # ── Method 1: MyMemory HTTPS ────────────────────────────────────────
         try:
             lang_pair = f'{src}|{tgt}' if src != 'auto' else f'en|{tgt}'
             q = urllib.parse.quote(text[:500])
             url = (f'https://api.mymemory.translated.net/get'
                    f'?q={q}&langpair={lang_pair}')
-            with _open(url, {'User-Agent': 'Mozilla/5.0',
-                             'Accept': 'application/json'}) as r:
+            with _fetch(url, {'User-Agent': 'Mozilla/5.0',
+                              'Accept': 'application/json'}) as r:
                 data = _json.loads(r.read().decode('utf-8', errors='replace'))
             status = data.get('responseStatus', 0)
             txt = (data.get('responseData') or {}).get('translatedText', '')
             if status == 200 and txt and 'INVALID' not in txt.upper():
                 _do_callback(txt.strip(), None)
                 return
+            last_err = 'parse'
+        except Exception as e1:
+            last_err = 'net'
+
+        # ── Method 2: MyMemory HTTP (no SSL issues) ─────────────────────────
+        try:
+            lang_pair = f'{src}|{tgt}' if src != 'auto' else f'en|{tgt}'
+            q = urllib.parse.quote(text[:500])
+            url = (f'http://api.mymemory.translated.net/get'
+                   f'?q={q}&langpair={lang_pair}')
+            req = urllib.request.Request(
+                url, headers={'User-Agent': 'Mozilla/5.0',
+                              'Accept': 'application/json'})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                data = _json.loads(r.read().decode('utf-8', errors='replace'))
+            status = data.get('responseStatus', 0)
+            txt = (data.get('responseData') or {}).get('translatedText', '')
+            if status == 200 and txt and 'INVALID' not in txt.upper():
+                _do_callback(txt.strip(), None)
+                return
+            last_err = 'parse'
         except Exception:
             pass
 
-        # ── Method 2: Google Translate mobile page ─────────────────────────
+        # ── Method 3: Google Translate mobile page ──────────────────────────
         try:
             q = urllib.parse.quote(text)
             url = f'https://translate.google.com/m?tl={tgt}&sl={src}&q={q}'
-            with _open(url, {'User-Agent':
-                             'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36'
-                             ' Chrome/91.0.4472.120 Mobile Safari/537.36'}) as r:
+            ua = ('Mozilla/5.0 (Linux; Android 10) '
+                  'AppleWebKit/537.36 Chrome/91.0 Mobile Safari/537.36')
+            with _fetch(url, {'User-Agent': ua}) as r:
                 html = r.read().decode('utf-8', errors='replace')
             marker = '"result-container">'
             start = html.find(marker)
@@ -179,9 +199,11 @@ def _translate_async(text: str, target_lang: str,
                 if result:
                     _do_callback(result, None)
                     return
-            _do_callback(None, 'parse')
+            last_err = 'parse'
         except Exception:
-            _do_callback(None, 'net')
+            pass
+
+        _do_callback(None, last_err)
 
     threading.Thread(target=_work, daemon=True).start()
 
@@ -2651,114 +2673,171 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translation settings window — styled to match EPW palette."""
+        """Open translation settings — Freaku-style layout with EPW colors."""
         try:
             from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
-            pal = _palette(self._color)
 
-            # Window dimensions
-            pw, ph = 500, 280
-            scale = _popup_scale() * 0.85
+            # ── Freaku layout constants (from make() in translate.py) ─────────
+            # Base canvas: 680×380, header at y=185 h=75, content below
+            # We scale everything to fit nicely in-game
+            SCALE = 0.72
+            CW, CH = int(680 * SCALE), int(380 * SCALE)   # ~489 × 273
+            HH = int(75 * SCALE)                            # header height ~54
+            pw, ph = CW, CH
+
+            # Green accent color (Freaku's teal)
+            TEAL  = (0.0, 1.0, 0.67)
+            TEAL_DIM = (0.0, 0.65, 0.37)
+            BG    = (0.15, 0.15, 0.15)
+            PURPLE_BTN = (0.52, 0.0, 0.78)
+            BLUE_BTN   = (0.0, 0.0, 1.0)
 
             win = bui.containerwidget(
                 parent=bui.get_special_widget('overlay_stack'),
                 size=(pw, ph), transition='in_scale',
-                scale=scale,
-                color=(0.18, 0.22, 0.28),
+                scale=_popup_scale() * 0.9,
+                color=BG,
                 on_outside_click_call=lambda: bui.containerwidget(
                     edit=win, transition='out_scale'))
 
-            # Title bar background strip
-            bui.imagewidget(parent=win, position=(0, ph - 52),
-                            size=(pw, 52), opacity=0.35,
-                            color=pal.get('accent', (0.3, 0.6, 0.9)),
-                            texture=bui.gettexture('uiAtlas'))
+            # ── Header bar (teal, 30% opacity) ───────────────────────────────
+            header_y = ph - HH
+            bui.imagewidget(parent=win, position=(0, header_y),
+                            size=(pw, HH), opacity=0.30,
+                            color=TEAL, texture=bui.gettexture('uiAtlas'))
 
-            # Title text
-            bui.textwidget(parent=win, position=(pw / 2, ph - 26),
-                           size=(0, 0), text='Translation Settings',
-                           scale=0.85, h_align='center', v_align='center',
-                           color=(1.0, 1.0, 1.0), shadow=1.0, flatness=0.5,
-                           maxwidth=pw - 20)
+            # Header left accent line (vertical)
+            bui.imagewidget(parent=win, position=(int(83 * SCALE), header_y),
+                            size=(int(5 * SCALE), HH), opacity=0.30,
+                            color=TEAL, texture=bui.gettexture('uiAtlas'))
 
-            # Divider line
-            bui.imagewidget(parent=win, position=(10, ph - 56),
-                            size=(pw - 20, 2), opacity=0.3,
-                            color=(0.6, 0.8, 1.0),
-                            texture=bui.gettexture('uiAtlas'))
+            # Header bottom line
+            bui.imagewidget(parent=win, position=(0, header_y),
+                            size=(pw, max(2, int(5 * SCALE))), opacity=0.30,
+                            color=TEAL, texture=bui.gettexture('uiAtlas'))
 
-            # Row label helper
-            def _section_lbl(text, x, y):
-                bui.textwidget(parent=win, position=(x, y), size=(0, 0),
-                               text=text, scale=0.6, h_align='left',
-                               v_align='center',
-                               color=(0.65, 0.78, 0.95),
-                               maxwidth=100)
+            # "Settings" small label (top-right of header)
+            bui.textwidget(parent=win,
+                           position=(pw - int(69 * SCALE), header_y + int(4 * SCALE)),
+                           size=(int(100 * SCALE), int(30 * SCALE)),
+                           text='Settings', scale=0.7 * SCALE * 1.5,
+                           h_align='left', v_align='center',
+                           color=TEAL_DIM, shadow=0)
 
-            def _arrow_lbl(x, y):
-                bui.textwidget(parent=win, position=(x, y), size=(0, 0),
-                               text=_special_char(bui.SpecialChar.RIGHT_ARROW),
-                               scale=1.0, h_align='center', v_align='center',
-                               color=pal.get('accent', (0.5, 0.75, 1.0)))
+            # "TRANSLATE" big title
+            bui.textwidget(parent=win,
+                           position=(int(50 * SCALE), header_y + int(21 * SCALE)),
+                           size=(int(100 * SCALE), int(30 * SCALE)),
+                           text='TRANSLATE', scale=1.4,
+                           h_align='left', v_align='center',
+                           color=TEAL, shadow=0, flatness=0.5)
 
-            # Layout: two rows — Others / Yours
-            col_w = (pw - 60) / 2   # width of each dropdown column
-            lbl_x = 14
-            src_x = 14
-            arr_x = src_x + col_w + 8
-            tgt_x = arr_x + 22
-            btn_h = 34
-            # Row 1: Others
-            ry1_lbl = ph - 90
-            ry1_btn = ry1_lbl - btn_h // 2 - 4
-            # Row 2: Yours
-            ry2_lbl = ph - 160
-            ry2_btn = ry2_lbl - btn_h // 2 - 4
+            # Close (X) button
+            bui.buttonwidget(parent=win,
+                             position=(4, header_y + int(7 * SCALE)),
+                             size=(int(60 * SCALE), int(60 * SCALE)),
+                             label='', button_type='square', autoselect=True,
+                             color=(1.0, 0.0, 0.0),
+                             textcolor=(1.0, 1.0, 1.0),
+                             on_activate_call=lambda: bui.containerwidget(
+                                 edit=win, transition='out_scale'))
 
-            _section_lbl("Others' messages", lbl_x, ry1_lbl + 10)
-            _section_lbl('Your text field', lbl_x, ry2_lbl + 10)
-            _arrow_lbl(arr_x, ry1_lbl)
-            _arrow_lbl(arr_x, ry2_lbl)
+            # ── Row layout ────────────────────────────────────────────────────
+            # Two rows: Others (top) and You (bottom)
+            # Freaku y positions scaled: Others label≈146, You label≈6
+            # In our window (ph=273, header_y=219): content spans 0..header_y
+            # Others row center: header_y - 45;  You row center: header_y - 115
+            others_y = header_y - 42
+            you_y    = header_y - 112
 
-            bsz = (col_w, btn_h)
+            icon_w = int(60 * SCALE)
+            lbl_x  = int(10 * SCALE)
+
+            # "Others" label + icon
+            bui.textwidget(parent=win,
+                           position=(lbl_x, others_y + 6),
+                           size=(int(100 * SCALE), int(30 * SCALE)),
+                           text='Others', scale=1.0,
+                           h_align='left', v_align='center',
+                           color=(1.0, 1.0, 1.0), shadow=0)
+            try:
+                bui.imagewidget(parent=win,
+                                position=(lbl_x + int(65 * SCALE), others_y),
+                                size=(icon_w, icon_w),
+                                texture=bui.gettexture('users_button'))
+            except Exception:
+                pass
+
+            # "You" label + icon
+            bui.textwidget(parent=win,
+                           position=(lbl_x, you_y + 6),
+                           size=(int(100 * SCALE), int(30 * SCALE)),
+                           text='You', scale=1.0,
+                           h_align='left', v_align='center',
+                           color=(1.0, 1.0, 1.0), shadow=0)
+            try:
+                bui.imagewidget(parent=win,
+                                position=(lbl_x + int(45 * SCALE), you_y - 4),
+                                size=(icon_w, icon_w),
+                                texture=bui.gettexture('cuteSpaz'))
+            except Exception:
+                pass
+
+            # ── Dropdowns ─────────────────────────────────────────────────────
+            # "FROM" buttons: purple (left column)
+            # "TO" buttons: blue (right column)
+            # Layout matches Freaku: from_x≈-354 → scaled left, to_x≈16 → scaled right
+            # In 0-based coords: from column starts at ~lbl_x+icon_w+10
+            from_x = int(10 * SCALE) + icon_w + int(20 * SCALE)
+            to_x   = from_x + int(230 * SCALE) + int(30 * SCALE)
+            btn_w  = int(220 * SCALE)
+            btn_h  = int(60 * SCALE)
+
+            # "TO" label between columns
+            mid_x = from_x + btn_w + int(6 * SCALE)
+            bui.textwidget(parent=win,
+                           position=(mid_x, others_y + 6),
+                           size=(int(30 * SCALE), int(30 * SCALE)),
+                           text='TO', scale=0.9,
+                           h_align='center', v_align='center',
+                           color=(1.0, 1.0, 1.0), shadow=0)
+            bui.textwidget(parent=win,
+                           position=(mid_x, you_y + 6),
+                           size=(int(30 * SCALE), int(30 * SCALE)),
+                           text='TO', scale=0.9,
+                           h_align='center', v_align='center',
+                           color=(1.0, 1.0, 1.0), shadow=0)
+
+            bsz_from = (btn_w, btn_h)
+            bsz_to   = (btn_w, btn_h)
             _tgt_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
 
-            # Others → source
-            _PM(parent=win, position=(src_x, ry1_btn),
-                choices=_TRANS_LANG_NAMES, button_size=bsz,
+            # Others FROM (purple)
+            _PM(parent=win, position=(from_x, others_y - btn_h // 2 + 4),
+                choices=_TRANS_LANG_NAMES, button_size=bsz_from,
                 current_choice=cfg.get(_CFG_TRANS_SRC_O, 'Auto Detect'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_SRC_O, v), cfg.commit()))
-            # Others → target
-            _PM(parent=win, position=(tgt_x, ry1_btn),
-                choices=_tgt_names, button_size=bsz,
+            # Others TO (blue)
+            _PM(parent=win, position=(to_x, others_y - btn_h // 2 + 4),
+                choices=_tgt_names, button_size=bsz_to,
                 current_choice=cfg.get(_CFG_TRANS_TGT_O, 'English'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_TGT_O, v), cfg.commit()))
 
-            # Yours → source
-            _PM(parent=win, position=(src_x, ry2_btn),
-                choices=_TRANS_LANG_NAMES, button_size=bsz,
+            # You FROM (purple)
+            _PM(parent=win, position=(from_x, you_y - btn_h // 2 + 4),
+                choices=_TRANS_LANG_NAMES, button_size=bsz_from,
                 current_choice=cfg.get(_CFG_TRANS_SRC_Y, 'Auto Detect'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_SRC_Y, v), cfg.commit()))
-            # Yours → target
-            _PM(parent=win, position=(tgt_x, ry2_btn),
-                choices=_tgt_names, button_size=bsz,
+            # You TO (blue)
+            _PM(parent=win, position=(to_x, you_y - btn_h // 2 + 4),
+                choices=_tgt_names, button_size=bsz_to,
                 current_choice=cfg.get(_CFG_TRANS_TGT_Y, 'English'),
                 on_value_change_call=lambda v: (
                     cfg.__setitem__(_CFG_TRANS_TGT_Y, v), cfg.commit()))
-
-            # Close button — styled
-            bui.buttonwidget(
-                parent=win, position=(pw / 2 - 55, 14),
-                size=(110, 36), label='Close',
-                button_type='square', autoselect=True,
-                color=pal.get('accent', (0.3, 0.55, 0.8)),
-                textcolor=(1.0, 1.0, 1.0),
-                on_activate_call=lambda: bui.containerwidget(
-                    edit=win, transition='out_scale'))
 
         except Exception:
             _print_exception('BetterParty: _show_trans_settings error')
