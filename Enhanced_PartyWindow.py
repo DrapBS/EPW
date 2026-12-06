@@ -1,4 +1,4 @@
-# Copyright 2026 © — Lovely by Drap & Nizar (・ω・)
+# Copyright 2026 © — Lovely by Drap & Nizar
 # Compatible with BombSquad 1.7.61+ and 1.8+
 # ba_meta require api 9
 from __future__ import annotations
