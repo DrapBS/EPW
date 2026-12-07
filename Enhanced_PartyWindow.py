@@ -33,7 +33,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
 # Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
 # Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
-__version__ = 'v2.7'
+# Updated: 2.7 > 2.8 (Settings: clean original UI; inbox guard in-game; update→inbox notification)
+__version__ = 'v2.8'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2674,148 +2675,175 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translation settings — pixel-perfect Freaku layout.
-
-        Freaku's make() uses containerwidget(size=(0,0), stack_offset=(-10,-50))
-        with coordinates centered around (0,0): origin at top-left is (-387,-120),
-        so bottom-right is (293, 260).  Canvas = 680×380.
-        We use size=(680,380) and shift every coord by (+387, +120) to make
-        all positions positive, then place the window via stack_offset.
-        """
+        """Open translation settings — clean original EPW design."""
         try:
             from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
 
-            # Freaku canvas size (exact)
-            CW, CH = 680, 380
-            # Offset to convert Freaku coords → positive: add (387, 120)
-            OX, OY = 387, 120
+            # ── Layout constants ──────────────────────────────────────────────
+            W, H   = 500, 320      # window size
+            PAD    = 18            # outer padding
+            ROW_H  = 72            # height per row (icon + dropdowns + gap)
+            HEADER = 52            # header bar height
+            DROP_W = 170           # dropdown button width
+            DROP_H = 46            # dropdown button height
 
-            TEAL     = (0.0, 1.0, 0.67)
-            TEAL_DIM = (0.0, 0.65, 0.37)
-            BG       = (0.15, 0.15, 0.15)
+            # ── Colours ───────────────────────────────────────────────────────
+            C_BG      = (0.11, 0.12, 0.16)   # dark navy background
+            C_HEADER  = (0.14, 0.16, 0.22)   # slightly lighter header
+            C_ROW_A   = (0.13, 0.14, 0.19)   # row tint A (Others)
+            C_ROW_B   = (0.10, 0.11, 0.15)   # row tint B (You)
+            C_ACCENT  = (0.25, 0.70, 1.00)   # blue accent
+            C_ACCENT2 = (0.55, 0.40, 0.95)   # purple accent (FROM)
+            C_WHITE   = (1.00, 1.00, 1.00)
+            C_LABEL   = (0.70, 0.75, 0.85)   # dim label text
+            C_ARROW   = (0.50, 0.75, 1.00)   # "→" tint
 
+            # ── Build the window ──────────────────────────────────────────────
             win = bui.containerwidget(
                 parent=bui.get_special_widget('overlay_stack'),
-                size=(CW, CH),
+                size=(W, H),
                 transition='in_scale',
-                scale=_popup_scale() * 0.65,   # scale down so it fits screen
-                color=BG,
-                stack_offset=(-10.0, -50.0),   # same as Freaku
+                scale=_popup_scale() * 0.80,
+                color=C_BG,
+                stack_offset=(0.0, 20.0),
                 on_outside_click_call=lambda: bui.containerwidget(
                     edit=win, transition='out_scale'))
 
-            def _iw(pos, size, color, opacity=1.0):
-                bui.imagewidget(parent=win,
-                                position=(pos[0] + OX, pos[1] + OY),
-                                size=size, color=color, opacity=opacity,
+            # ── Helper: coloured image strip (for dividers/rows) ──────────────
+            def _strip(x, y, w, h, color, opacity=1.0):
+                bui.imagewidget(parent=win, position=(x, y), size=(w, h),
+                                color=color, opacity=opacity,
                                 texture=bui.gettexture('uiAtlas'))
 
-            def _tw(pos, size, text, scale, color, big=False, shadow=0,
-                    h_align='left', v_align='center'):
-                bui.textwidget(parent=win,
-                               position=(pos[0] + OX, pos[1] + OY),
-                               size=size, text=text, scale=scale,
-                               color=color, shadow=shadow, big=big,
-                               h_align=h_align, v_align=v_align)
+            # ── Header background ─────────────────────────────────────────────
+            _strip(0, H - HEADER, W, HEADER, C_HEADER)
+            # thin accent line at bottom of header
+            _strip(0, H - HEADER, W, 2, C_ACCENT, opacity=0.6)
 
-            # ── imagewidget1: dark background ─────────────────────────────────
-            _iw((-387.0, -120.0), (680.0, 380.0), BG)
-
-            # ── imagewidget2: header bar teal fill ────────────────────────────
-            _iw((-387.0, 185.0), (680.0, 75.0), TEAL, opacity=0.3)
-
-            # ── imagewidget3: vertical accent stripe ──────────────────────────
-            _iw((-304.0, 185.0), (5.0, 75.0), TEAL, opacity=0.3)
-
-            # ── imagewidget4: header bottom line ──────────────────────────────
-            _iw((-387.0, 185.0), (680.0, 5.0), TEAL, opacity=0.3)
-
-            # ── buttonwidget1: close (X) button ───────────────────────────────
-            bui.buttonwidget(parent=win,
-                             position=(-370.0 + OX, 194.0 + OY),
-                             size=(60.0, 60.0),
-                             label='✕', button_type='square', autoselect=True,
-                             color=(1.0, 0.0, 0.0),
-                             textcolor=(1.0, 1.0, 1.0),
-                             on_activate_call=lambda: bui.containerwidget(
-                                 edit=win, transition='out_scale'))
-
-            # ── textwidget1: "Settings" label ─────────────────────────────────
-            _tw((-69.0, 189.0), (100, 30), 'Settings',
-                scale=1.0, color=TEAL_DIM)
-
-            # ── textwidget2: "Translate" big title ────────────────────────────
-            _tw((-257.0, 206.0), (100, 30), 'Translate',
-                scale=1.75, color=TEAL, big=True)
-
-            # ── textwidget3: "You" row label ──────────────────────────────────
-            _tw((-350.0, 6.0), (100, 30), 'You',
-                scale=1.3, color=(1.0, 1.0, 1.0))
-
-            # ── textwidget4: "Others" row label ───────────────────────────────
-            _tw((-350.0, 146.0), (100, 30), 'Others',
-                scale=1.3, color=(1.0, 1.0, 1.0))
-
-            # ── imagewidget5: You icon (cute spaz) ───────────────────────────
+            # ── Accent dot / icon in header ───────────────────────────────────
             try:
                 bui.imagewidget(parent=win,
-                                position=(-310.0 + OX, -10.0 + OY),
-                                size=(60.0, 60.0),
-                                texture=bui.gettexture('cuteSpaz'))
+                                position=(PAD, H - HEADER + 8),
+                                size=(36, 36),
+                                texture=bui.gettexture('translateIcon'))
             except Exception:
-                pass
+                # fallback: coloured dot
+                _strip(PAD, H - HEADER + 10, 10, 10, C_ACCENT)
 
-            # ── imagewidget6: Others icon (users button) ──────────────────────
-            try:
-                bui.imagewidget(parent=win,
-                                position=(-270.0 + OX, 125.0 + OY),
-                                size=(60.0, 60.0),
-                                texture=bui.gettexture('usersButton'))
-            except Exception:
-                pass
+            # ── Title ─────────────────────────────────────────────────────────
+            bui.textwidget(parent=win,
+                           position=(PAD + 44, H - HEADER + 10),
+                           size=(260, 36),
+                           text='Translation Settings',
+                           scale=0.78, color=C_WHITE,
+                           h_align='left', v_align='center')
 
-            # ── textwidget5/6: "TO" labels ────────────────────────────────────
-            _tw((-74.0, 80.0),  (100, 30), 'TO', scale=1.0,
-                color=(1.0, 1.0, 1.0), big=True)
-            _tw((-74.0, -60.0), (100, 30), 'TO', scale=1.0,
-                color=(1.0, 1.0, 1.0), big=True)
+            # ── Close button ──────────────────────────────────────────────────
+            close_btn = bui.buttonwidget(
+                parent=win,
+                position=(W - 44, H - HEADER + 8),
+                size=(36, 36),
+                label='✕', button_type='square', autoselect=True,
+                color=(0.55, 0.15, 0.15),
+                textcolor=C_WHITE,
+                on_activate_call=lambda: bui.containerwidget(
+                    edit=win, transition='out_scale'))
 
-            # ── Dropdowns (replace buttonwidget2-5) ───────────────────────────
+            # ── Column headers ────────────────────────────────────────────────
+            col_hdr_y = H - HEADER - 22
+            bui.textwidget(parent=win,
+                           position=(W // 2 - DROP_W - 14, col_hdr_y),
+                           size=(DROP_W, 18),
+                           text='FROM', scale=0.55, color=C_ACCENT2,
+                           h_align='center', v_align='center')
+            bui.textwidget(parent=win,
+                           position=(W // 2 + 14, col_hdr_y),
+                           size=(DROP_W, 18),
+                           text='TO', scale=0.55, color=C_ACCENT,
+                           h_align='center', v_align='center')
+
+            # ── Row builder ───────────────────────────────────────────────────
             _tgt_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
-            bsz = (230.0, 60.0)
 
-            # Others FROM  (purple, position of buttonwidget5: -354, 61)
-            _PM(parent=win,
-                position=(-354.0 + OX, 61.0 + OY),
-                choices=_TRANS_LANG_NAMES, button_size=bsz,
-                current_choice=cfg.get(_CFG_TRANS_SRC_O, 'Auto Detect'),
-                on_value_change_call=lambda v: (
-                    cfg.__setitem__(_CFG_TRANS_SRC_O, v), cfg.commit()))
+            def _build_row(row_idx, label, icon_tex, row_color,
+                           cfg_src, cfg_tgt, default_src, default_tgt):
+                # row_idx 0 = top row (Others), 1 = bottom row (You)
+                # y counts from bottom, so top row is higher
+                row_y = H - HEADER - 26 - ROW_H * (row_idx + 1) + 4
+                row_bottom = row_y
 
-            # Others TO  (blue, position of buttonwidget3: 16, 61)
-            _PM(parent=win,
-                position=(16.0 + OX, 61.0 + OY),
-                choices=_tgt_names, button_size=bsz,
-                current_choice=cfg.get(_CFG_TRANS_TGT_O, 'English'),
-                on_value_change_call=lambda v: (
-                    cfg.__setitem__(_CFG_TRANS_TGT_O, v), cfg.commit()))
+                # row tint background
+                _strip(0, row_bottom, W, ROW_H - 4, row_color, opacity=0.85)
 
-            # You FROM  (purple, position of buttonwidget4: -354, -79)
-            _PM(parent=win,
-                position=(-354.0 + OX, -79.0 + OY),
-                choices=_TRANS_LANG_NAMES, button_size=bsz,
-                current_choice=cfg.get(_CFG_TRANS_SRC_Y, 'Auto Detect'),
-                on_value_change_call=lambda v: (
-                    cfg.__setitem__(_CFG_TRANS_SRC_Y, v), cfg.commit()))
+                # icon
+                icon_x = PAD + 2
+                icon_y = row_bottom + (ROW_H - 4 - 38) // 2
+                try:
+                    bui.imagewidget(parent=win,
+                                    position=(icon_x, icon_y),
+                                    size=(38, 38),
+                                    texture=bui.gettexture(icon_tex))
+                except Exception:
+                    pass
 
-            # You TO  (blue, position of buttonwidget2: 16, -79)
-            _PM(parent=win,
-                position=(16.0 + OX, -79.0 + OY),
-                choices=_tgt_names, button_size=bsz,
-                current_choice=cfg.get(_CFG_TRANS_TGT_Y, 'English'),
-                on_value_change_call=lambda v: (
-                    cfg.__setitem__(_CFG_TRANS_TGT_Y, v), cfg.commit()))
+                # label below icon
+                bui.textwidget(parent=win,
+                               position=(PAD - 2, row_bottom + 4),
+                               size=(54, 16),
+                               text=label, scale=0.52, color=C_LABEL,
+                               h_align='center', v_align='center')
+
+                # FROM dropdown
+                from_x = W // 2 - DROP_W - 14
+                from_y = row_bottom + (ROW_H - 4 - DROP_H) // 2
+                _PM(parent=win,
+                    position=(from_x, from_y),
+                    choices=_TRANS_LANG_NAMES, button_size=(DROP_W, DROP_H),
+                    current_choice=cfg.get(cfg_src, default_src),
+                    on_value_change_call=lambda v, k=cfg_src: (
+                        cfg.__setitem__(k, v), cfg.commit()))
+
+                # arrow
+                bui.textwidget(parent=win,
+                               position=(W // 2 - 14, row_bottom + 10),
+                               size=(28, ROW_H - 24),
+                               text='→', scale=0.85, color=C_ARROW,
+                               h_align='center', v_align='center')
+
+                # TO dropdown
+                to_x = W // 2 + 14
+                to_y = from_y
+                _PM(parent=win,
+                    position=(to_x, to_y),
+                    choices=_tgt_names, button_size=(DROP_W, DROP_H),
+                    current_choice=cfg.get(cfg_tgt, default_tgt),
+                    on_value_change_call=lambda v, k=cfg_tgt: (
+                        cfg.__setitem__(k, v), cfg.commit()))
+
+                # thin divider below row (except last)
+                if row_idx == 0:
+                    _strip(PAD, row_bottom - 1, W - PAD * 2, 1,
+                           C_ACCENT, opacity=0.15)
+
+            # ── Others row ────────────────────────────────────────────────────
+            _build_row(0, 'Others', 'usersButton', C_ROW_A,
+                       _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O,
+                       'Auto Detect', 'English')
+
+            # ── You row ───────────────────────────────────────────────────────
+            _build_row(1, 'You', 'cuteSpaz', C_ROW_B,
+                       _CFG_TRANS_SRC_Y, _CFG_TRANS_TGT_Y,
+                       'Auto Detect', 'English')
+
+            # ── Bottom hint ───────────────────────────────────────────────────
+            hint_y = 6
+            bui.textwidget(parent=win,
+                           position=(0, hint_y),
+                           size=(W, 18),
+                           text='Tap the translate button once to translate  •  twice to open settings',
+                           scale=0.44, color=C_LABEL,
+                           h_align='center', v_align='center')
 
         except Exception:
             _print_exception('BetterParty: _show_trans_settings error')
@@ -4068,7 +4096,8 @@ class _FRStub:
 
 def _fr_auto_greet_enabled() -> bool: return False  # noqa: E704
 def _fr_open_profile(_acc: Any) -> None: pass  # noqa: E704
-def _fr_open_inbox() -> None: pass  # noqa: E704
+def _fr_open_inbox_impl() -> None: pass  # noqa: E704 — overridden by friends module
+def _fr_open_inbox() -> None: pass  # noqa: E704 — redefined below after _load_friends
 def _fr_start() -> None: pass  # noqa: E704
 def _fr_stop() -> None: pass  # noqa: E704
 def _fr_check_update() -> None: pass  # noqa: E704
@@ -4082,9 +4111,184 @@ _FR: Any = _FRStub()
 
 try:
     _load_friends()
+    # The friends module exec() may have redefined _fr_open_inbox in globals.
+    # Capture that as _fr_open_inbox_impl and restore our in-game guard as
+    # the public _fr_open_inbox so the guard always runs first.
+    import sys as _sys
+    _globals = globals()
+    _loaded_inbox = _globals.get('_fr_open_inbox')
+    if _loaded_inbox is not None and callable(_loaded_inbox):
+        _fr_open_inbox_impl = _loaded_inbox  # type: ignore[assignment]
+    del _sys, _globals, _loaded_inbox
 except Exception:
     _print_exception('BetterParty: friends module failed to load '
                      '(friends features disabled)')
+
+# Ensure our guard is always the public entry-point, even after friends exec.
+def _fr_open_inbox() -> None:          # type: ignore[no-redef]
+    """Open the inbox — but show a screen message if the player is in-game."""
+    try:
+        in_game = False
+        try:
+            in_game = bs.get_foreground_host_session() is not None
+        except Exception:
+            pass
+        if in_game:
+            bui.screenmessage('New message, check inbox.',
+                              color=(0.3, 0.8, 1.0))
+            try:
+                bui.getsound('ding').play()
+            except Exception:
+                pass
+            return
+        # Check for a pending update notification in inbox first
+        update_msg = None
+        try:
+            for item in _FR.inbox:
+                if isinstance(item, dict) and item.get('k') == 'update':
+                    update_msg = item
+                    break
+        except Exception:
+            pass
+        if update_msg is not None:
+            _show_update_popup(update_msg)
+        else:
+            _fr_open_inbox_impl()
+    except Exception:
+        _print_exception('BetterParty: _fr_open_inbox error')
+
+
+def _show_update_popup(msg: dict) -> None:
+    """Show a clean update-available popup with a download+reload button."""
+    try:
+        version = msg.get('p', '(new)')
+        file_path = msg.get('url', '')  # 'url' stores the local file path here
+
+        W, H = 440, 240
+
+        C_BG     = (0.10, 0.12, 0.17)
+        C_HEADER = (0.14, 0.17, 0.24)
+        C_GREEN  = (0.25, 0.90, 0.50)
+        C_WHITE  = (1.0, 1.0, 1.0)
+        C_DIM    = (0.60, 0.65, 0.75)
+
+        win = bui.containerwidget(
+            parent=bui.get_special_widget('overlay_stack'),
+            size=(W, H),
+            transition='in_scale',
+            scale=_popup_scale() * 0.85,
+            color=C_BG,
+            stack_offset=(0.0, 30.0),
+            on_outside_click_call=lambda: bui.containerwidget(
+                edit=win, transition='out_scale'))
+
+        def _close():
+            bui.containerwidget(edit=win, transition='out_scale')
+
+        def _istrip(x, y, w, h, color, opacity=1.0):
+            bui.imagewidget(parent=win, position=(x, y), size=(w, h),
+                            color=color, opacity=opacity,
+                            texture=bui.gettexture('uiAtlas'))
+
+        # Header strip
+        _istrip(0, H - 48, W, 48, C_HEADER)
+        _istrip(0, H - 48, W, 2, C_GREEN, opacity=0.7)
+
+        # Star / icon
+        try:
+            bui.imagewidget(parent=win, position=(14, H - 42),
+                            size=(34, 34),
+                            texture=bui.gettexture('star'))
+        except Exception:
+            pass
+
+        # Title
+        bui.textwidget(parent=win,
+                       position=(56, H - 42),
+                       size=(W - 70, 36),
+                       text='EPW Update Available',
+                       scale=0.78, color=C_GREEN,
+                       h_align='left', v_align='center')
+
+        # Close
+        bui.buttonwidget(parent=win,
+                         position=(W - 42, H - 42),
+                         size=(34, 34),
+                         label='✕', button_type='square', autoselect=True,
+                         color=(0.5, 0.15, 0.15), textcolor=C_WHITE,
+                         on_activate_call=_close)
+
+        # Version text
+        bui.textwidget(parent=win,
+                       position=(0, H - 90),
+                       size=(W, 30),
+                       text=f'New version {version}, released — download it now',
+                       scale=0.70, color=C_WHITE,
+                       h_align='center', v_align='center')
+
+        # Subtitle
+        bui.textwidget(parent=win,
+                       position=(0, H - 118),
+                       size=(W, 24),
+                       text='The update is ready. Tap download to apply it now.',
+                       scale=0.56, color=C_DIM,
+                       h_align='center', v_align='center')
+
+        # Divider
+        _istrip(20, H - 128, W - 40, 1, C_GREEN, opacity=0.15)
+
+        def _do_download():
+            """Download (already on disk at file_path) and hot-reload."""
+            try:
+                _close()
+                bui.screenmessage('Applying update…', color=(0.5, 1.0, 0.7))
+                # Remove update msg from inbox
+                try:
+                    _FR.inbox[:] = [x for x in _FR.inbox
+                                    if not (isinstance(x, dict) and
+                                            x.get('k') == 'update')]
+                    _fr_update_mainmenu_badge()
+                except Exception:
+                    pass
+                # file_path is the local path the watcher already wrote to disk
+                if file_path:
+                    babase.pushcall(
+                        lambda p=file_path: _update_download_and_reload(p),
+                        from_other_thread=False)
+                else:
+                    _hot_reload()
+            except Exception:
+                _print_exception('BetterParty: update download failed')
+                bui.screenmessage('Update failed — please restart',
+                                  color=(1, 0.5, 0.3))
+
+        def _open_inbox_instead():
+            _close()
+            _fr_open_inbox_impl()
+
+        # Download button
+        bui.buttonwidget(parent=win,
+                         position=(W // 2 - 100, 24),
+                         size=(200, 50),
+                         label='⬇  Download & Apply',
+                         button_type='square', autoselect=True,
+                         color=(0.15, 0.55, 0.30),
+                         textcolor=C_WHITE,
+                         on_activate_call=_do_download)
+
+        # "Open inbox" subtle link
+        bui.textwidget(parent=win,
+                       position=(0, 10),
+                       size=(W, 16),
+                       text='Or open inbox to see all messages',
+                       scale=0.46, color=C_DIM,
+                       h_align='center', v_align='center',
+                       click_activate=True,
+                       on_activate_call=_open_inbox_instead,
+                       selectable=True)
+
+    except Exception:
+        _print_exception('BetterParty: _show_update_popup error')
 
 
 _mainmenu_hooked = False
@@ -4290,8 +4494,52 @@ def _hot_reload() -> None:
                           color=(1, 0.5, 0.3))
 
 
+def _update_download_and_reload(_new_path: str = '') -> None:
+    """Logic-thread: apply the already-on-disk update via hot-reload."""
+    try:
+        # The watcher detected that the mod file changed on disk — the new
+        # version is already at the same path.  Just hot-reload it.
+        _hot_reload()
+    except Exception:
+        _print_exception('BetterParty: _update_download_and_reload failed')
+        bui.screenmessage('EPW: update failed, please restart',
+                          color=(1, 0.5, 0.3))
+
+
+def _fr_post_update_to_inbox(version: str, download_url: str) -> None:
+    """Logic-thread: add an update notification to _FR.inbox."""
+    try:
+        msg = {
+            'k': 'update',
+            'p': version,
+            'text': f'New version {version}, released — download it now',
+            'url': download_url,
+            'read': False,
+        }
+        try:
+            if isinstance(_FR.inbox, list):
+                # Remove any old update messages first
+                _FR.inbox[:] = [x for x in _FR.inbox
+                                 if not (isinstance(x, dict) and
+                                         x.get('k') == 'update')]
+                _FR.inbox.insert(0, msg)
+        except Exception:
+            pass
+        _fr_update_mainmenu_badge()
+        bui.screenmessage(f'EPW {version} available — check inbox!',
+                          color=(0.3, 1.0, 0.6))
+        bui.getsound('ding').play()
+    except Exception:
+        _print_exception('BetterParty: _fr_post_update_to_inbox failed')
+
+
 def _watch_for_update(original_mtime: float) -> None:
-    """Background thread: watch the mod file; hot-reload when it changes."""
+    """Background thread: watch the mod file; notify inbox when it changes.
+
+    When a new version is detected the user gets an inbox notification with a
+    download button instead of an automatic hot-reload, so they can choose when
+    to apply the update.
+    """
     try:
         import inspect, os, time as _time
         mod_name = __name__
@@ -4309,8 +4557,21 @@ def _watch_for_update(original_mtime: float) -> None:
             except OSError:
                 continue
             if new_mtime != original_mtime:
-                # File changed — hot-reload from logic thread
-                babase.pushcall(_hot_reload, from_other_thread=True)
+                # File changed on disk — read the new version string and post
+                # an inbox notification instead of silently hot-reloading.
+                try:
+                    with open(path, 'r', encoding='utf-8') as _f:
+                        new_src = _f.read()
+                    new_ver = __version__
+                    for line in new_src.splitlines():
+                        if line.startswith("__version__"):
+                            new_ver = line.split('=', 1)[1].strip().strip("'\"")
+                            break
+                except Exception:
+                    new_ver = '(new)'
+                babase.pushcall(
+                    lambda v=new_ver, p=path: _fr_post_update_to_inbox(v, p),
+                    from_other_thread=True)
                 return
     except Exception:
         pass
