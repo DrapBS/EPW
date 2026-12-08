@@ -33,8 +33,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
 # Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
 # Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
-# Updated: 2.7 > 2.8 (Settings: clean original UI; inbox guard in-game; update→inbox notification)
-__version__ = 'v2.8'
+# Updated: 2.8 > 2.9 (Inbox guard fixed; hub icon=PARTY_ICON; inbox btn in dock; trans UI=chat style)
+__version__ = 'v2.9'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2177,6 +2177,7 @@ class BetterPartyWindow(bui.Window):
         self._reply_to: Optional[str] = None      # sender name being replied to
         self._reply_orig: str = ''                 # original message being replied to
         self._reply_bar: Optional[bui.Widget] = None
+        self._inbox_btn: Optional[bui.Widget] = None
         self._trans_btn: Optional[bui.Widget] = None
         self._trans_last_press: float = 0.0        # for double-tap detection
         self._up_btn: Optional[bui.Widget] = None
@@ -2252,7 +2253,7 @@ class BetterPartyWindow(bui.Window):
         menu_x = W - P - 6 - 40
         style_x = menu_x - 8 - 64
         # dock scroll: 6 buttons (ping,ip,save,hub,cmd,translate)
-        _dock_btn_count = 6
+        _dock_btn_count = 7
         _dock_content_h = _dock_btn_count * (bh + 5) + 4
         halos = [(dbx + 21, cy1 - 5 - bh * 3, 64),
                  (sx + send_w / 2, P + 25, 92), (style_x + 32, hy + 27, 100)]
@@ -2327,10 +2328,16 @@ class BetterPartyWindow(bui.Window):
                             on_activate_call=self._share_ip)
         self._save_btn = dock(label='', icon=bui.gettexture('star'),
                               iconscale=1.0, on_activate_call=self._save_server)
-        self._hub_btn = dock(label='', icon=bui.gettexture('logIcon'),
-                             iconscale=1.0, on_activate_call=self._open_hub)
+        self._hub_btn = dock(
+            label=_special_char(bui.SpecialChar.PARTY_ICON), text_scale=1.4,
+            on_activate_call=self._open_hub)
         self._cmd_btn = dock(label='/', text_scale=1.3,
                              on_activate_call=lambda: self._open_list('cmds'))
+        # Inbox button in dock
+        self._inbox_btn = dock(label='', icon=bui.gettexture('quoteBubble'),
+                               iconscale=1.0,
+                               on_activate_call=_fr_open_inbox)
+
         # Translate button in dock — icon: chTitleChar3 (falls back to text)
         try:
             _trans_icon = bui.gettexture('chTitleChar3')
@@ -2419,8 +2426,8 @@ class BetterPartyWindow(bui.Window):
         self._accent_btns = [
             self._close_btn, self._menu_btn, self._style_btn, self._ping_btn,
             self._ip_btn, self._save_btn, self._hub_btn, self._cmd_btn,
-            self._trans_btn, self._quick_btn, self._up_btn, self._down_btn,
-            self._send_btn]
+            self._inbox_btn, self._trans_btn, self._quick_btn, self._up_btn,
+            self._down_btn, self._send_btn]
 
         self._update_timer = bui.AppTimer(
             1.0, bui.WeakCallStrict(self._update), repeat=True)
@@ -2675,174 +2682,145 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translation settings — clean original EPW design."""
+        """Open translation settings — styled to match the chat window."""
         try:
             from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
+            pal = _palette(self._color)
 
-            # ── Layout constants ──────────────────────────────────────────────
-            W, H   = 500, 320      # window size
-            PAD    = 18            # outer padding
-            ROW_H  = 72            # height per row (icon + dropdowns + gap)
-            HEADER = 52            # header bar height
-            DROP_W = 170           # dropdown button width
-            DROP_H = 46            # dropdown button height
+            # ── Layout ───────────────────────────────────────────────────────
+            W, H    = 500, 310
+            PAD     = 14
+            HDR_H   = 48
+            ROW_H   = 70
+            DROP_W  = 168
+            DROP_H  = 44
+            BTN_H   = 34
 
-            # ── Colours ───────────────────────────────────────────────────────
-            C_BG      = (0.11, 0.12, 0.16)   # dark navy background
-            C_HEADER  = (0.14, 0.16, 0.22)   # slightly lighter header
-            C_ROW_A   = (0.13, 0.14, 0.19)   # row tint A (Others)
-            C_ROW_B   = (0.10, 0.11, 0.15)   # row tint B (You)
-            C_ACCENT  = (0.25, 0.70, 1.00)   # blue accent
-            C_ACCENT2 = (0.55, 0.40, 0.95)   # purple accent (FROM)
-            C_WHITE   = (1.00, 1.00, 1.00)
-            C_LABEL   = (0.70, 0.75, 0.85)   # dim label text
-            C_ARROW   = (0.50, 0.75, 1.00)   # "→" tint
+            # ── Colours from chat palette ────────────────────────────────────
+            C_BG     = pal['body']
+            C_HEAD   = pal['head']
+            C_CARD_A = pal['card']
+            C_CARD_B = pal['field']
+            C_ACCENT = pal['accent']
+            C_TEXT   = pal['text']
+            C_DIM    = tuple(c * 0.65 for c in pal['text'])
+            C_EDGE   = pal['edge_dim']
 
-            # ── Build the window ──────────────────────────────────────────────
+            # ── Window ───────────────────────────────────────────────────────
             win = bui.containerwidget(
                 parent=bui.get_special_widget('overlay_stack'),
                 size=(W, H),
                 transition='in_scale',
-                scale=_popup_scale() * 0.80,
+                scale=_popup_scale() * 0.82,
                 color=C_BG,
                 stack_offset=(0.0, 20.0),
                 on_outside_click_call=lambda: bui.containerwidget(
                     edit=win, transition='out_scale'))
 
-            # ── Helper: coloured image strip (for dividers/rows) ──────────────
-            def _strip(x, y, w, h, color, opacity=1.0):
+            def _rect(x, y, w, h, color, opacity=1.0):
                 bui.imagewidget(parent=win, position=(x, y), size=(w, h),
                                 color=color, opacity=opacity,
-                                texture=bui.gettexture('uiAtlas'))
+                                texture=bui.gettexture('white'))
 
-            # ── Header background ─────────────────────────────────────────────
-            _strip(0, H - HEADER, W, HEADER, C_HEADER)
-            # thin accent line at bottom of header
-            _strip(0, H - HEADER, W, 2, C_ACCENT, opacity=0.6)
+            # ── Header bar ───────────────────────────────────────────────────
+            _rect(0, H - HDR_H, W, HDR_H, C_HEAD)
+            _rect(0, H - HDR_H, W, 2, C_ACCENT, opacity=0.55)
 
-            # ── Accent dot / icon in header ───────────────────────────────────
-            try:
-                bui.imagewidget(parent=win,
-                                position=(PAD, H - HEADER + 8),
-                                size=(36, 36),
-                                texture=bui.gettexture('translateIcon'))
-            except Exception:
-                # fallback: coloured dot
-                _strip(PAD, H - HEADER + 10, 10, 10, C_ACCENT)
-
-            # ── Title ─────────────────────────────────────────────────────────
-            bui.textwidget(parent=win,
-                           position=(PAD + 44, H - HEADER + 10),
-                           size=(260, 36),
-                           text='Translation Settings',
-                           scale=0.78, color=C_WHITE,
-                           h_align='left', v_align='center')
-
-            # ── Close button ──────────────────────────────────────────────────
-            close_btn = bui.buttonwidget(
+            bui.textwidget(
                 parent=win,
-                position=(W - 44, H - HEADER + 8),
-                size=(36, 36),
+                position=(PAD + 10, H - HDR_H + 6),
+                size=(W - 70, HDR_H - 12),
+                text='Translation Settings',
+                scale=0.78, color=C_TEXT,
+                h_align='left', v_align='center')
+
+            bui.buttonwidget(
+                parent=win,
+                position=(W - 44, H - HDR_H + 7),
+                size=(34, 34),
                 label='✕', button_type='square', autoselect=True,
-                color=(0.55, 0.15, 0.15),
-                textcolor=C_WHITE,
+                color=C_ACCENT, textcolor=C_BG,
                 on_activate_call=lambda: bui.containerwidget(
                     edit=win, transition='out_scale'))
 
-            # ── Column headers ────────────────────────────────────────────────
-            col_hdr_y = H - HEADER - 22
+            # ── Column labels ────────────────────────────────────────────────
+            col_y = H - HDR_H - 20
+            mid   = W // 2
             bui.textwidget(parent=win,
-                           position=(W // 2 - DROP_W - 14, col_hdr_y),
-                           size=(DROP_W, 18),
-                           text='FROM', scale=0.55, color=C_ACCENT2,
+                           position=(mid - DROP_W - 12, col_y),
+                           size=(DROP_W, 16), text='FROM',
+                           scale=0.52, color=C_ACCENT,
                            h_align='center', v_align='center')
             bui.textwidget(parent=win,
-                           position=(W // 2 + 14, col_hdr_y),
-                           size=(DROP_W, 18),
-                           text='TO', scale=0.55, color=C_ACCENT,
+                           position=(mid + 12, col_y),
+                           size=(DROP_W, 16), text='TO',
+                           scale=0.52, color=C_ACCENT,
                            h_align='center', v_align='center')
 
-            # ── Row builder ───────────────────────────────────────────────────
-            _tgt_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
+            # ── Row builder ──────────────────────────────────────────────────
+            _tgt = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
 
-            def _build_row(row_idx, label, icon_tex, row_color,
-                           cfg_src, cfg_tgt, default_src, default_tgt):
-                # row_idx 0 = top row (Others), 1 = bottom row (You)
-                # y counts from bottom, so top row is higher
-                row_y = H - HEADER - 26 - ROW_H * (row_idx + 1) + 4
-                row_bottom = row_y
-
-                # row tint background
-                _strip(0, row_bottom, W, ROW_H - 4, row_color, opacity=0.85)
+            def _build_row(idx, label, icon_tex, card_col,
+                           cfg_src, cfg_tgt, def_src, def_tgt):
+                ry = H - HDR_H - 26 - ROW_H * (idx + 1) + 2
+                _rect(2, ry, W - 4, ROW_H - 4, card_col, opacity=0.9)
 
                 # icon
-                icon_x = PAD + 2
-                icon_y = row_bottom + (ROW_H - 4 - 38) // 2
                 try:
                     bui.imagewidget(parent=win,
-                                    position=(icon_x, icon_y),
-                                    size=(38, 38),
+                                    position=(PAD, ry + (ROW_H - 36) // 2),
+                                    size=(36, 36),
                                     texture=bui.gettexture(icon_tex))
                 except Exception:
                     pass
 
-                # label below icon
                 bui.textwidget(parent=win,
-                               position=(PAD - 2, row_bottom + 4),
-                               size=(54, 16),
-                               text=label, scale=0.52, color=C_LABEL,
+                               position=(PAD - 4, ry + 4),
+                               size=(52, 14), text=label,
+                               scale=0.50, color=C_DIM,
                                h_align='center', v_align='center')
 
-                # FROM dropdown
-                from_x = W // 2 - DROP_W - 14
-                from_y = row_bottom + (ROW_H - 4 - DROP_H) // 2
+                fy = ry + (ROW_H - 4 - DROP_H) // 2
+
                 _PM(parent=win,
-                    position=(from_x, from_y),
-                    choices=_TRANS_LANG_NAMES, button_size=(DROP_W, DROP_H),
-                    current_choice=cfg.get(cfg_src, default_src),
+                    position=(mid - DROP_W - 12, fy),
+                    choices=_TRANS_LANG_NAMES,
+                    button_size=(DROP_W, DROP_H),
+                    current_choice=cfg.get(cfg_src, def_src),
                     on_value_change_call=lambda v, k=cfg_src: (
                         cfg.__setitem__(k, v), cfg.commit()))
 
-                # arrow
                 bui.textwidget(parent=win,
-                               position=(W // 2 - 14, row_bottom + 10),
-                               size=(28, ROW_H - 24),
-                               text='→', scale=0.85, color=C_ARROW,
+                               position=(mid - 12, fy),
+                               size=(24, DROP_H),
+                               text='→', scale=0.80, color=C_ACCENT,
                                h_align='center', v_align='center')
 
-                # TO dropdown
-                to_x = W // 2 + 14
-                to_y = from_y
                 _PM(parent=win,
-                    position=(to_x, to_y),
-                    choices=_tgt_names, button_size=(DROP_W, DROP_H),
-                    current_choice=cfg.get(cfg_tgt, default_tgt),
+                    position=(mid + 12, fy),
+                    choices=_tgt,
+                    button_size=(DROP_W, DROP_H),
+                    current_choice=cfg.get(cfg_tgt, def_tgt),
                     on_value_change_call=lambda v, k=cfg_tgt: (
                         cfg.__setitem__(k, v), cfg.commit()))
 
-                # thin divider below row (except last)
-                if row_idx == 0:
-                    _strip(PAD, row_bottom - 1, W - PAD * 2, 1,
-                           C_ACCENT, opacity=0.15)
+                if idx == 0:
+                    _rect(PAD, ry - 1, W - PAD * 2, 1, C_EDGE, opacity=0.4)
 
-            # ── Others row ────────────────────────────────────────────────────
-            _build_row(0, 'Others', 'usersButton', C_ROW_A,
+            _build_row(0, 'Others', 'usersButton', C_CARD_A,
                        _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O,
                        'Auto Detect', 'English')
-
-            # ── You row ───────────────────────────────────────────────────────
-            _build_row(1, 'You', 'cuteSpaz', C_ROW_B,
+            _build_row(1, 'You', 'cuteSpaz', C_CARD_B,
                        _CFG_TRANS_SRC_Y, _CFG_TRANS_TGT_Y,
                        'Auto Detect', 'English')
 
-            # ── Bottom hint ───────────────────────────────────────────────────
-            hint_y = 6
+            # ── Hint ─────────────────────────────────────────────────────────
             bui.textwidget(parent=win,
-                           position=(0, hint_y),
-                           size=(W, 18),
-                           text='Tap the translate button once to translate  •  twice to open settings',
-                           scale=0.44, color=C_LABEL,
+                           position=(0, 5),
+                           size=(W, 14),
+                           text='Single tap = translate  •  Double tap = settings',
+                           scale=0.44, color=C_DIM,
                            h_align='center', v_align='center')
 
         except Exception:
@@ -4097,7 +4075,7 @@ class _FRStub:
 def _fr_auto_greet_enabled() -> bool: return False  # noqa: E704
 def _fr_open_profile(_acc: Any) -> None: pass  # noqa: E704
 def _fr_open_inbox_impl() -> None: pass  # noqa: E704 — overridden by friends module
-def _fr_open_inbox() -> None: pass  # noqa: E704 — redefined below after _load_friends
+# Note: _fr_open_inbox is NOT defined here on purpose — it is set after _load_friends()
 def _fr_start() -> None: pass  # noqa: E704
 def _fr_stop() -> None: pass  # noqa: E704
 def _fr_check_update() -> None: pass  # noqa: E704
@@ -4111,36 +4089,26 @@ _FR: Any = _FRStub()
 
 try:
     _load_friends()
-    # The friends module exec() may have redefined _fr_open_inbox in globals.
-    # Capture that as _fr_open_inbox_impl and restore our in-game guard as
-    # the public _fr_open_inbox so the guard always runs first.
-    import sys as _sys
+    # After exec(), the friends module will have defined _fr_open_inbox in
+    # globals.  Save it as _fr_open_inbox_impl so our wrapper can call it.
     _globals = globals()
-    _loaded_inbox = _globals.get('_fr_open_inbox')
-    if _loaded_inbox is not None and callable(_loaded_inbox):
-        _fr_open_inbox_impl = _loaded_inbox  # type: ignore[assignment]
-    del _sys, _globals, _loaded_inbox
+    _loaded = _globals.get('_fr_open_inbox')
+    if callable(_loaded) and _loaded is not _fr_open_inbox_impl:
+        _fr_open_inbox_impl = _loaded  # type: ignore[assignment]
+    del _globals, _loaded
 except Exception:
     _print_exception('BetterParty: friends module failed to load '
                      '(friends features disabled)')
 
-# Ensure our guard is always the public entry-point, even after friends exec.
-def _fr_open_inbox() -> None:          # type: ignore[no-redef]
-    """Open the inbox — but show a screen message if the player is in-game."""
+
+def _fr_open_inbox() -> None:  # type: ignore[no-redef]
+    """Open the inbox directly — no in-game block.
+
+    The in-game block (screenmessage) is applied only by _fr_notify_inbox()
+    which is called when a notification arrives while the player is in a game.
+    Manual taps on the inbox button always open the inbox.
+    """
     try:
-        in_game = False
-        try:
-            in_game = bs.get_foreground_host_session() is not None
-        except Exception:
-            pass
-        if in_game:
-            bui.screenmessage('New message, check inbox.',
-                              color=(0.3, 0.8, 1.0))
-            try:
-                bui.getsound('ding').play()
-            except Exception:
-                pass
-            return
         # Check for a pending update notification in inbox first
         update_msg = None
         try:
@@ -4156,6 +4124,31 @@ def _fr_open_inbox() -> None:          # type: ignore[no-redef]
             _fr_open_inbox_impl()
     except Exception:
         _print_exception('BetterParty: _fr_open_inbox error')
+
+
+def _fr_notify_inbox() -> None:
+    """Called when a NEW notification arrives (from friends module or updater).
+
+    If the player is currently in a game, show a screen message instead of
+    opening the inbox.  If not in a game, open the inbox directly.
+    """
+    try:
+        in_game = False
+        try:
+            in_game = bs.get_foreground_host_session() is not None
+        except Exception:
+            pass
+        if in_game:
+            bui.screenmessage('New message, check inbox.',
+                              color=(0.3, 0.8, 1.0))
+            try:
+                bui.getsound('ding').play()
+            except Exception:
+                pass
+        else:
+            _fr_open_inbox()
+    except Exception:
+        _print_exception('BetterParty: _fr_notify_inbox error')
 
 
 def _show_update_popup(msg: dict) -> None:
