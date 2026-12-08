@@ -27,6 +27,11 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 Enhanced Party Window (EPW) improves the standard BombSquad party interface with a customizable visual style and a collection of convenience features. It is designed for BombSquad API 9.
 
+[![DownloadIcon]][DownloadLink]
+
+[DownloadLink]: https://github.com/DrapBS/EPW/Enhanced_PartyWindow.py
+[DownloadIcon]: https://img.shields.io/badge/Download-5555ff?style=for-the-badge&logoColor=white&logo=DocuSign
+
 ## Screenshots
 
 ### Party Window
