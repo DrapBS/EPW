@@ -1,0 +1,40 @@
+name: Auto Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Enhanced_PartyWindow.py'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Get version
+        id: version
+        run: |
+          VERSION=$(grep "^__version__" Enhanced_PartyWindow.py | sed "s/__version__ = //;s/'//g")
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Delete existing release if same tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete "${{ steps.version.outputs.version }}" --yes 2>/dev/null || true
+          git push --delete origin "${{ steps.version.outputs.version }}" 2>/dev/null || true
+
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.version.outputs.version }}" \
+            Enhanced_PartyWindow.py \
+            --title "Enhanced Party Window ${{ steps.version.outputs.version }}" \
+            --notes "Auto-release from main branch."
