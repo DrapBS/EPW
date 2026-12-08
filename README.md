@@ -15,7 +15,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-[Releases](https://github.com/DrapBS/EPW/releases) •
+[Download](https://raw.githubusercontent.com/DrapBS/EPW/main/Enhanced_PartyWindow.py) •
 [Report a Bug](https://github.com/DrapBS/EPW/issues) •
 [Quick Usage](#quick-usage)
 
@@ -27,7 +27,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 Enhanced Party Window (EPW) improves the standard BombSquad party interface with a customizable visual style and a collection of convenience features. It is designed for BombSquad API 9
 
-[![Download](https://img.shields.io/badge/Download-EnhancedPartyWindow-blue?style=for-the-badge)](https://github.com/DrapBS/EPW/releases/latest/download/Enhanced_PartyWindow.py)
+[![Download](https://img.shields.io/badge/Download-EnhancedPartyWindow-blue?style=for-the-badge)](https://raw.githubusercontent.com/DrapBS/EPW/main/Enhanced_PartyWindow.py)
 
 ## Screenshots
 
