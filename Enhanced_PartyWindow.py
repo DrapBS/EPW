@@ -33,8 +33,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
 # Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
 # Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
-# Updated: 2.8 > 2.9 (Inbox guard fixed; hub icon=PARTY_ICON; inbox btn in dock; trans UI=chat style)
-__version__ = 'v2.9'
+# Updated: 2.9 > 2.10 (Hub btn: angry_computer mesh+texture overlay, fallback PARTY_ICON)
+__version__ = 'v2.10'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2328,9 +2328,34 @@ class BetterPartyWindow(bui.Window):
                             on_activate_call=self._share_ip)
         self._save_btn = dock(label='', icon=bui.gettexture('star'),
                               iconscale=1.0, on_activate_call=self._save_server)
-        self._hub_btn = dock(
-            label=_special_char(bui.SpecialChar.PARTY_ICON), text_scale=1.4,
+        # Hub button — angry_computer mesh over a transparent-label button
+        # We wrap it in a tiny containerwidget so the imagewidget can overlay.
+        _hub_wrap = bui.containerwidget(
+            parent=self._dock_col, size=(42, bh),
+            background=False, selectable=False)
+        self._hub_btn = bui.buttonwidget(
+            parent=_hub_wrap, position=(0, 0), size=(42, bh),
+            button_type='square', autoselect=True,
+            label='', color=pal['accent'], textcolor=pal['text'],
             on_activate_call=self._open_hub)
+        try:
+            from bauiv1 import _classicassets as _ca
+            _hub_lineup_tex = _ca.textures.player_lineup.get()
+            _hub_comp_mesh = _ca.meshes.angry_computer_transparent.get()
+            _ico_sz = bh - 2
+            _ico_x = (42 - _ico_sz) // 2
+            _ico_y = (bh - _ico_sz) // 2
+            bui.imagewidget(
+                parent=_hub_wrap,
+                position=(_ico_x, _ico_y),
+                size=(_ico_sz, _ico_sz),
+                texture=_hub_lineup_tex,
+                mesh_transparent=_hub_comp_mesh)
+        except Exception:
+            # fallback: PARTY_ICON text
+            bui.buttonwidget(edit=self._hub_btn,
+                             label=_special_char(bui.SpecialChar.PARTY_ICON),
+                             text_scale=1.4)
         self._cmd_btn = dock(label='/', text_scale=1.3,
                              on_activate_call=lambda: self._open_list('cmds'))
         # Inbox button in dock
