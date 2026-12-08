@@ -34,7 +34,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
 # Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
 # Updated: 2.10 > 3.0 (Hub btn: angry_computer mesh+texture overlay, fallback PARTY_ICON)
-__version__ = 'v3.0'
+# Updated: 3.0 > 3.1 (Trans settings: custom styled dropdowns replacing PopupMenu)
+__version__ = 'v3.1'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2707,131 +2708,205 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translation settings — styled to match the chat window."""
+        """Open translation settings — fully styled to match the chat window."""
         try:
-            from bauiv1lib.popup import PopupMenu as _PM
             cfg = babase.app.config
             pal = _palette(self._color)
 
             # ── Layout ───────────────────────────────────────────────────────
-            W, H    = 500, 310
-            PAD     = 14
-            HDR_H   = 48
-            ROW_H   = 70
-            DROP_W  = 168
-            DROP_H  = 44
-            BTN_H   = 34
+            W, H   = 480, 290
+            PAD    = 12
+            HDR_H  = 46
+            ROW_H  = 88
+            BTN_H  = 36
+            BTN_W  = 172
 
-            # ── Colours from chat palette ────────────────────────────────────
+            # ── Colours ──────────────────────────────────────────────────────
             C_BG     = pal['body']
             C_HEAD   = pal['head']
             C_CARD_A = pal['card']
             C_CARD_B = pal['field']
             C_ACCENT = pal['accent']
             C_TEXT   = pal['text']
-            C_DIM    = tuple(c * 0.65 for c in pal['text'])
+            C_DIM    = tuple(c * 0.60 for c in pal['text'])
             C_EDGE   = pal['edge_dim']
+
+            def _close():
+                try:
+                    bui.containerwidget(edit=win, transition='out_scale')
+                except Exception:
+                    pass
 
             # ── Window ───────────────────────────────────────────────────────
             win = bui.containerwidget(
                 parent=bui.get_special_widget('overlay_stack'),
                 size=(W, H),
                 transition='in_scale',
-                scale=_popup_scale() * 0.82,
+                scale=_popup_scale() * 0.84,
                 color=C_BG,
                 stack_offset=(0.0, 20.0),
-                on_outside_click_call=lambda: bui.containerwidget(
-                    edit=win, transition='out_scale'))
+                on_outside_click_call=_close)
 
-            def _rect(x, y, w, h, color, opacity=1.0):
+            def _bg(x, y, w, h, color, opacity=1.0):
                 bui.imagewidget(parent=win, position=(x, y), size=(w, h),
                                 color=color, opacity=opacity,
                                 texture=bui.gettexture('white'))
 
-            # ── Header bar ───────────────────────────────────────────────────
-            _rect(0, H - HDR_H, W, HDR_H, C_HEAD)
-            _rect(0, H - HDR_H, W, 2, C_ACCENT, opacity=0.55)
-
+            # ── Header ───────────────────────────────────────────────────────
+            _bg(0, H - HDR_H, W, HDR_H, C_HEAD)
+            _bg(0, H - HDR_H, W, 2, C_ACCENT, opacity=0.6)
             bui.textwidget(
                 parent=win,
-                position=(PAD + 10, H - HDR_H + 6),
-                size=(W - 70, HDR_H - 12),
+                position=(PAD + 8, H - HDR_H + 5),
+                size=(W - 60, HDR_H - 10),
                 text='Translation Settings',
-                scale=0.78, color=C_TEXT,
+                scale=0.76, color=C_TEXT,
                 h_align='left', v_align='center')
-
             bui.buttonwidget(
                 parent=win,
-                position=(W - 44, H - HDR_H + 7),
+                position=(W - 42, H - HDR_H + 6),
                 size=(34, 34),
                 label='✕', button_type='square', autoselect=True,
                 color=C_ACCENT, textcolor=C_BG,
-                on_activate_call=lambda: bui.containerwidget(
-                    edit=win, transition='out_scale'))
+                on_activate_call=_close)
 
-            # ── Column labels ────────────────────────────────────────────────
-            col_y = H - HDR_H - 20
-            mid   = W // 2
+            # ── Column header labels ──────────────────────────────────────────
+            mid  = W // 2
+            lbl_y = H - HDR_H - 18
             bui.textwidget(parent=win,
-                           position=(mid - DROP_W - 12, col_y),
-                           size=(DROP_W, 16), text='FROM',
-                           scale=0.52, color=C_ACCENT,
+                           position=(mid - BTN_W - 8, lbl_y),
+                           size=(BTN_W, 14), text='FROM',
+                           scale=0.50, color=C_ACCENT,
                            h_align='center', v_align='center')
             bui.textwidget(parent=win,
-                           position=(mid + 12, col_y),
-                           size=(DROP_W, 16), text='TO',
-                           scale=0.52, color=C_ACCENT,
+                           position=(mid + 8, lbl_y),
+                           size=(BTN_W, 14), text='TO',
+                           scale=0.50, color=C_ACCENT,
                            h_align='center', v_align='center')
 
-            # ── Row builder ──────────────────────────────────────────────────
-            _tgt = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
+            # ── Styled dropdown helper ────────────────────────────────────────
+            def _dropdown(x, y, choices, cur_val, cfg_key, btn_ref):
+                """A styled button that opens a scrollable list popup."""
+                lbl = [cur_val]  # mutable so inner callbacks can update it
+
+                def _refresh_label():
+                    try:
+                        bui.buttonwidget(edit=btn_ref[0],
+                                         label=lbl[0],
+                                         color=C_ACCENT,
+                                         textcolor=C_BG)
+                    except Exception:
+                        pass
+
+                def _open_list():
+                    # small list popup over the button
+                    PW, PH = BTN_W + 20, min(len(choices) * 32 + 16, 300)
+                    pop = bui.containerwidget(
+                        parent=win,
+                        position=(x - 10, y - PH),
+                        size=(PW, PH),
+                        is_top_level_window=False,
+                        color=C_BG)
+                    # edge outline
+                    _bg_p = lambda px, py, pw, ph, c, o=1.0: bui.imagewidget(
+                        parent=pop, position=(px, py), size=(pw, ph),
+                        color=c, opacity=o,
+                        texture=bui.gettexture('white'))
+                    _bg_p(0, 0, PW, PH, C_EDGE, 0.5)
+                    _bg_p(1, 1, PW - 2, PH - 2, C_BG)
+
+                    scroll = bui.scrollwidget(
+                        parent=pop,
+                        position=(4, 4), size=(PW - 8, PH - 8),
+                        color=C_BG, border_opacity=0.0)
+                    col = bui.columnwidget(parent=scroll, border=0, margin=0)
+
+                    def _pick(v):
+                        lbl[0] = v
+                        cfg[cfg_key] = v
+                        cfg.commit()
+                        _refresh_label()
+                        try:
+                            pop.delete()
+                        except Exception:
+                            pass
+
+                    for ch in choices:
+                        is_cur = (ch == lbl[0])
+                        bui.buttonwidget(
+                            parent=col,
+                            size=(PW - 8, 30),
+                            button_type='square', autoselect=True,
+                            label=ch,
+                            color=C_ACCENT if is_cur else C_CARD_A,
+                            textcolor=C_BG if is_cur else C_TEXT,
+                            text_scale=0.55,
+                            on_activate_call=bui.CallStrict(_pick, ch))
+
+                btn = bui.buttonwidget(
+                    parent=win,
+                    position=(x, y),
+                    size=(BTN_W, BTN_H),
+                    button_type='square', autoselect=True,
+                    label=lbl[0],
+                    color=C_ACCENT, textcolor=C_BG,
+                    text_scale=0.58,
+                    on_activate_call=_open_list)
+                btn_ref[0] = btn
+                return btn
+
+            # ── Row builder ───────────────────────────────────────────────────
+            _src_all = _TRANS_LANG_NAMES
+            _tgt_all = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
 
             def _build_row(idx, label, icon_tex, card_col,
                            cfg_src, cfg_tgt, def_src, def_tgt):
-                ry = H - HDR_H - 26 - ROW_H * (idx + 1) + 2
-                _rect(2, ry, W - 4, ROW_H - 4, card_col, opacity=0.9)
+                ry = H - HDR_H - 24 - ROW_H * (idx + 1)
+
+                # card background
+                _bg(2, ry + 2, W - 4, ROW_H - 4, card_col, opacity=0.88)
+
+                # separator between rows
+                if idx > 0:
+                    _bg(PAD, ry + ROW_H - 2, W - PAD * 2, 1,
+                        C_EDGE, opacity=0.35)
 
                 # icon
                 try:
                     bui.imagewidget(parent=win,
-                                    position=(PAD, ry + (ROW_H - 36) // 2),
-                                    size=(36, 36),
+                                    position=(PAD + 2, ry + (ROW_H - 32) // 2),
+                                    size=(32, 32),
                                     texture=bui.gettexture(icon_tex))
                 except Exception:
                     pass
 
+                # row label
                 bui.textwidget(parent=win,
-                               position=(PAD - 4, ry + 4),
-                               size=(52, 14), text=label,
-                               scale=0.50, color=C_DIM,
+                               position=(PAD + 2, ry + 6),
+                               size=(44, 12), text=label,
+                               scale=0.48, color=C_DIM,
                                h_align='center', v_align='center')
 
-                fy = ry + (ROW_H - 4 - DROP_H) // 2
+                btn_y = ry + (ROW_H - BTN_H) // 2
 
-                _PM(parent=win,
-                    position=(mid - DROP_W - 12, fy),
-                    choices=_TRANS_LANG_NAMES,
-                    button_size=(DROP_W, DROP_H),
-                    current_choice=cfg.get(cfg_src, def_src),
-                    on_value_change_call=lambda v, k=cfg_src: (
-                        cfg.__setitem__(k, v), cfg.commit()))
+                # FROM dropdown
+                src_ref: List[Any] = [None]
+                _dropdown(mid - BTN_W - 8, btn_y,
+                          _src_all, cfg.get(cfg_src, def_src),
+                          cfg_src, src_ref)
 
+                # arrow
                 bui.textwidget(parent=win,
-                               position=(mid - 12, fy),
-                               size=(24, DROP_H),
-                               text='→', scale=0.80, color=C_ACCENT,
+                               position=(mid - 8, btn_y),
+                               size=(16, BTN_H),
+                               text='→', scale=0.75, color=C_ACCENT,
                                h_align='center', v_align='center')
 
-                _PM(parent=win,
-                    position=(mid + 12, fy),
-                    choices=_tgt,
-                    button_size=(DROP_W, DROP_H),
-                    current_choice=cfg.get(cfg_tgt, def_tgt),
-                    on_value_change_call=lambda v, k=cfg_tgt: (
-                        cfg.__setitem__(k, v), cfg.commit()))
-
-                if idx == 0:
-                    _rect(PAD, ry - 1, W - PAD * 2, 1, C_EDGE, opacity=0.4)
+                # TO dropdown
+                tgt_ref: List[Any] = [None]
+                _dropdown(mid + 8, btn_y,
+                          _tgt_all, cfg.get(cfg_tgt, def_tgt),
+                          cfg_tgt, tgt_ref)
 
             _build_row(0, 'Others', 'usersButton', C_CARD_A,
                        _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O,
@@ -2843,9 +2918,9 @@ class BetterPartyWindow(bui.Window):
             # ── Hint ─────────────────────────────────────────────────────────
             bui.textwidget(parent=win,
                            position=(0, 5),
-                           size=(W, 14),
+                           size=(W, 13),
                            text='Single tap = translate  •  Double tap = settings',
-                           scale=0.44, color=C_DIM,
+                           scale=0.43, color=C_DIM,
                            h_align='center', v_align='center')
 
         except Exception:
