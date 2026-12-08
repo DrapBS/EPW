@@ -33,8 +33,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
 # Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
 # Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
-# Updated: 2.9 > 2.10 (Hub btn: angry_computer mesh+texture overlay, fallback PARTY_ICON)
-__version__ = 'v2.10'
+# Updated: 2.10 > 3.0 (Hub btn: angry_computer mesh+texture overlay, fallback PARTY_ICON)
+__version__ = 'v3.0'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
