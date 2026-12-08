@@ -1,0 +1,120 @@
+<div align="center">
+
+# Enhanced Party Window
+
+A redesigned BombSquad party window with animated visuals, customizable themes, chat tools, player utilities, and an enhanced interface.
+
+<img src="assets/party-window.jpg" alt="Enhanced Party Window preview" width="900">
+
+<br>
+
+<img src="https://img.shields.io/badge/VERSION-v2.9-00c8e8?style=for-the-badge" alt="Version 2.9">
+<img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
+<img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
+<img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
+
+<br>
+
+[Releases](https://github.com/DrapBS/EPW/releases) •
+[Report a Bug](https://github.com/DrapBS/EPW/issues) •
+[Quick Usage](#quick-usage)
+
+</div>
+
+---
+
+## Overview
+
+Enhanced Party Window (EPW) improves the standard BombSquad party interface with a customizable visual style and a collection of convenience features. It is designed for BombSquad API 9.
+
+## Screenshots
+
+### Party Window
+<div align="center">
+  <img src="assets/party-window.jpg" alt="Main party window" width="900">
+</div>
+
+### Themes and visual settings
+<div align="center">
+  <img src="assets/theme-settings.jpg" alt="Theme settings" width="900">
+  <br>
+  <img src="assets/theme-list.jpg" alt="Available themes" width="900">
+</div>
+
+### Player profile
+<div align="center">
+  <img src="assets/profile.jpg" alt="Player profile window" width="900">
+</div>
+
+## Features
+
+- **Custom Party Window:** redesigned layout, player list, and chat area.
+- **Animated interface:** visual particles, stars, orbs, glow, and other UI effects.
+- **Theme system:** selectable themes, random theme, automatic theme, and custom colors.
+- **Effect controls:** Off, Low, and High effect levels, with adjustable animation speed.
+- **Chat utilities:** reply, translate, save, copy, chat history, quick replies, and command shortcuts.
+- **Saved messages:** keep up to 50 saved chat messages.
+- **Player tools:** player actions, nickname management, and convenient command shortcuts.
+- **Server Hub:** server history and favorites, search, sorting, ping refresh, and server entry management.
+- **Profile and friends integration:** profile access, friends interface, and inbox-related features.
+- **Notifications:** update notices, mention alerts, and configurable auto-greet behavior.
+- **Automatic update checking:** checks for available EPW updates and provides an update flow.
+
+*Some features depend on the BombSquad version, server state, and available game APIs.*
+
+## Themes
+
+The theme system includes:
+
+Aurora, Neon Pink, Lava, Ocean, Toxic, Galaxy, Candy, Gold Rush, Frost, Sunset, Matrix, Midnight, and Rainbow.
+
+You can also use custom colors, random theme selection, and automatic theme switching.
+
+## Installation
+
+1. Download `Enhanced_PartyWindow.py` from the repository.
+2. Copy it into your BombSquad mods directory.
+
+**Android:**
+```text
+/storage/emulated/0/Android/data/net.froemling.bombsquad/files/mods/
+```
+
+3. Restart BombSquad or reload your mods.
+4. Open the party window and access the EPW controls.
+
+## Quick Usage
+
+- Open the BombSquad party window to use the redesigned interface.
+- Open the style/theme controls to select a theme or customize colors.
+- Use the chat controls for saved messages, replies, translation, and quick actions.
+- Open the relevant player or server controls to access their available tools.
+
+## Compatibility
+
+- **BombSquad API:** 9
+- **Target versions:** BombSquad 1.7.61+ and 1.8+
+- **Platforms:** Android, PC, and Mac
+
+Compatibility may vary between game builds. If a feature behaves differently on your build, report the exact BombSquad version and include the relevant log.
+
+## Troubleshooting
+
+- Confirm that `Enhanced_PartyWindow.py` is inside the correct `mods` directory.
+- Check that the file was downloaded completely and has the correct `.py` extension.
+- Reload the mods or restart BombSquad after replacing the file.
+- If the game reports an error, include the full traceback when opening an issue.
+
+## Credits
+
+**Project:** Drap  
+**Contributors:** Nizar
+
+- [GitHub Repository](https://github.com/DrapBS/EPW)
+- [Discord Community](https://discord.gg/V8KnB54fUF)
+
+---
+
+<div align="center">
+  Made for the BombSquad community.
+</div>
