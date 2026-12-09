@@ -2184,7 +2184,7 @@ class _TransSettingsWindow(bui.Window):
         close_btn = bui.buttonwidget(
             parent=root, position=(W - 44, H - HDR_H + 8), size=(34, 34),
             label='✕', button_type='square', autoselect=True,
-            color=pal['accent'], textcolor=pal['body'],
+            color=pal['accent'], textcolor=(1, 1, 1),
             on_activate_call=self.close)
         bui.containerwidget(edit=root, cancel_button=close_btn)
         self._accent_btns.append(close_btn)
@@ -2233,7 +2233,7 @@ class _TransSettingsWindow(bui.Window):
                 try:
                     bui.buttonwidget(edit=state[1], label=state[0],
                                      color=pal['accent'],
-                                     textcolor=(0.8,0.8,0.8))
+                                     textcolor=(1, 1, 1))
                 except Exception:
                     pass
 
@@ -2271,14 +2271,14 @@ class _TransSettingsWindow(bui.Window):
                         parent=col, size=(PW - 4, ITEM_H),
                         button_type='square', autoselect=True, label=ch,
                         color=pal['accent'] if is_sel else pal['field'],
-                        textcolor=pal['body'] if is_sel else pal['text'],
+                        textcolor=(1, 1, 1),
                         text_scale=0.56,
                         on_activate_call=bui.CallStrict(_pick, ch))
 
             btn = bui.buttonwidget(
                 parent=root, position=(x, y), size=(BTN_W, BTN_H),
                 button_type='square', autoselect=True,
-                label=cur, color=pal['accent'], textcolor=(0.8,0.8,0.8),
+                label=cur, color=pal['accent'], textcolor=(1, 1, 1),
                 text_scale=0.60, on_activate_call=_open)
             state[1] = btn
             self._accent_btns.append(btn)
@@ -2332,7 +2332,7 @@ class _TransSettingsWindow(bui.Window):
             for btn in self._accent_btns:
                 try:
                     bui.buttonwidget(edit=btn, color=pal['accent'],
-                                     textcolor=(0.8,0.8,0.8))
+                                     textcolor=(1, 1, 1))
                 except Exception:
                     pass
             try:
