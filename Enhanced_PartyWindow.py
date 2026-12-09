@@ -35,7 +35,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
 # Updated: 2.10 > 3.0 (Hub btn: angry_computer mesh+texture overlay, fallback PARTY_ICON)
 # Updated: 3.0 > 3.1 (Trans settings: custom styled dropdowns replacing PopupMenu)
-__version__ = 'v3.1'
+# Updated: 3.1 > 3.2 (Fix: remove is_top_level_window arg — not in 1.8.x)
+__version__ = 'v3.2'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2805,7 +2806,6 @@ class BetterPartyWindow(bui.Window):
                         parent=win,
                         position=(x - 10, y - PH),
                         size=(PW, PH),
-                        is_top_level_window=False,
                         color=C_BG)
                     # edge outline
                     _bg_p = lambda px, py, pw, ph, c, o=1.0: bui.imagewidget(
