@@ -2332,7 +2332,7 @@ class _TransSettingsWindow(bui.Window):
             for btn in self._accent_btns:
                 try:
                     bui.buttonwidget(edit=btn, color=pal['accent'],
-                                     textcolor=pal['body'])
+                                     textcolor=(0.8,0.8,0.8))
                 except Exception:
                     pass
             try:
