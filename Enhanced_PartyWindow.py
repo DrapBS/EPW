@@ -37,7 +37,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 3.0 > 3.1 (Trans settings: custom styled dropdowns replacing PopupMenu)
 # Updated: 3.1 > 3.2 (Fix: remove is_top_level_window arg — not in 1.8.x)
 # Updated: 3.2 > 3.3 (Trans settings: full _Overlay + _Skin with FX and rounded cards)
-__version__ = 'v3.3'
+# Updated: 3.3 > 3.4 (Trans settings: proper bui.Window + _Skin, solid background, correct layout)
+__version__ = 'v3.4'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2130,102 +2131,116 @@ class _PlayerCard:
             pass
 
 
-class _TransSettingsWindow(_Overlay):
-    """Translation settings — same _Skin + FX style as the chat window."""
+class _TransSettingsWindow(bui.Window):
+    """Translation settings — _Skin + FX, same style as the chat window."""
 
     def __init__(self, party: Any) -> None:
         self._party_ref = weakref.ref(party)
         cfg = babase.app.config
 
-        # ── Layout ───────────────────────────────────────────────────────────
-        W, H   = 480.0, 300.0
+        # ── Sizing ───────────────────────────────────────────────────────────
+        W, H   = 480.0, 310.0
         PAD    = 14.0
         HDR_H  = 50.0
-        ROW_H  = 92.0
+        ROW_H  = 96.0      # height of each language row card
+        GAP    = 8.0       # gap between rows
         BTN_H  = 38.0
-        BTN_W  = 174.0
-        HINT_H = 22.0
+        BTN_W  = 172.0
+        HINT_H = 24.0
 
-        body_h = H - HDR_H - HINT_H - 4.0
-        row0_y = HDR_H + HINT_H + ROW_H       # top row y (Others)
-        row1_y = HDR_H + HINT_H                # bottom row y (You)
+        # Row card positions (bottom-up: y=0 is bottom of window)
+        # hint at bottom, then row1 (You), gap, row0 (Others), gap, header
+        row1_y = HINT_H + GAP                         # You row
+        row0_y = row1_y + ROW_H + GAP                 # Others row
 
-        # _Overlay gives us: outer body card + inner cards we define
-        super().__init__(W, H, [
-            (PAD, row0_y, W - PAD * 2, ROW_H - 4, 10, 'card'),   # Others card
-            (PAD, row1_y, W - PAD * 2, ROW_H - 4, 10, 'field'),  # You card
-            (0, H - HDR_H, W, HDR_H, 16, 'head'),                 # header card
+        ui = bui.app.ui_v1.uiscale
+        scale = (1.6 if ui is bui.UIScale.SMALL else
+                 1.25 if ui is bui.UIScale.MEDIUM else 1.0)
+
+        super().__init__(root_widget=bui.containerwidget(
+            size=(W, H),
+            transition='in_scale',
+            parent=bui.get_special_widget('overlay_stack'),
+            on_outside_click_call=self.close,
+            scale=scale))
+
+        root = self.get_root_widget()
+        theme = _get_theme(babase.app.config.get(_CFG_THEME, 'Aurora'))
+        fx_lv = babase.app.config.get(_CFG_FX, 1)
+
+        # ── _Skin: body + row cards + header card ─────────────────────────────
+        self._skin = _Skin(root, W, H, theme, fx_lv, [
+            (PAD, row0_y, W - PAD * 2, ROW_H, 10, 'card'),   # Others
+            (PAD, row1_y, W - PAD * 2, ROW_H, 10, 'field'),  # You
+            (0,   H - HDR_H, W, HDR_H, 16, 'head'),          # header
         ])
-
-        pal  = self._pal
-        root = self._root
+        pal = self._skin.pal
+        self._accent_btns: List[bui.Widget] = []
+        self._timer: Any = bui.AppTimer(
+            0.25, bui.WeakCallStrict(self._tick), repeat=True)
 
         # ── Close button ─────────────────────────────────────────────────────
-        close_btn = self.button(
-            position=(W - 44, H - HDR_H + 8),
-            size=(34, 34),
-            label='✕', textcolor=pal['body'],
+        close_btn = bui.buttonwidget(
+            parent=root, position=(W - 44, H - HDR_H + 8), size=(34, 34),
+            label='✕', button_type='square', autoselect=True,
+            color=pal['accent'], textcolor=pal['body'],
             on_activate_call=self.close)
         bui.containerwidget(edit=root, cancel_button=close_btn)
+        self._accent_btns.append(close_btn)
 
         # ── Title ─────────────────────────────────────────────────────────────
-        self.text('text',
-                  position=(PAD + 10, H - HDR_H + 8),
-                  size=(W - 70, HDR_H - 16),
-                  text='Translation Settings',
-                  scale=0.78, h_align='left', v_align='center')
+        self._title_txt = bui.textwidget(
+            parent=root, position=(PAD + 10, H - HDR_H + 8),
+            size=(W - 70, HDR_H - 16),
+            text='Translation Settings',
+            scale=0.78, color=pal['text'],
+            h_align='left', v_align='center')
 
         # ── Column labels FROM / TO ───────────────────────────────────────────
         mid   = W / 2
-        lbl_y = H - HDR_H - 16
-        self.text('accent' if hasattr(self, '_pal') else 'text',
-                  position=(mid - BTN_W - 10, lbl_y),
-                  size=(BTN_W, 14), text='FROM',
-                  scale=0.50, h_align='center', v_align='center')
-        self.text('accent' if hasattr(self, '_pal') else 'text',
-                  position=(mid + 10, lbl_y),
-                  size=(BTN_W, 14), text='TO',
-                  scale=0.50, h_align='center', v_align='center')
+        lbl_y = row0_y + ROW_H + 4
+        self._from_lbl = bui.textwidget(
+            parent=root, position=(mid - BTN_W - 10, lbl_y),
+            size=(BTN_W, 14), text='FROM',
+            scale=0.50, color=pal['accent'],
+            h_align='center', v_align='center')
+        self._to_lbl = bui.textwidget(
+            parent=root, position=(mid + 10, lbl_y),
+            size=(BTN_W, 14), text='TO',
+            scale=0.50, color=pal['accent'],
+            h_align='center', v_align='center')
 
-        # Recolour those two labels as 'accent' — patch after the fact
-        # (we stored them as 'text' above; override with accent color now)
-        for t, role in list(self._texts[-2:]):
-            bui.textwidget(edit=t, color=pal['accent'])
-        # fix the role so _tick keeps them accent
-        self._texts[-2] = (self._texts[-2][0], 'accent')
-        self._texts[-1] = (self._texts[-1][0], 'accent')
+        # ── Hint at bottom ────────────────────────────────────────────────────
+        self._hint_txt = bui.textwidget(
+            parent=root, position=(0, 4), size=(W, HINT_H - 4),
+            text='Single tap = translate  •  Double tap = settings',
+            scale=0.43, color=tuple(c * 0.55 for c in pal['text']),
+            h_align='center', v_align='center')
 
-        # ── Dropdown state tracker ────────────────────────────────────────────
-        # {cfg_key: [current_label, btn_widget]}
+        # ── Dropdown state: {cfg_key: [cur_label, btn_widget]} ───────────────
         self._dd: Dict[str, List[Any]] = {}
-
         _src_all = _TRANS_LANG_NAMES
         _tgt_all = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
 
-        # ── Dropdown builder ──────────────────────────────────────────────────
         def _dropdown(x: float, y: float, choices: List[str],
-                      cfg_key: str, default: str) -> None:
-            cur = cfg.get(cfg_key, default)
+                      cfg_key: str, default: str) -> bui.Widget:
+            cur   = cfg.get(cfg_key, default)
             state: List[Any] = [cur, None]
             self._dd[cfg_key] = state
 
-            def _refresh():
+            def _refresh() -> None:
                 try:
-                    bui.buttonwidget(edit=state[1],
-                                     label=state[0],
+                    bui.buttonwidget(edit=state[1], label=state[0],
                                      color=pal['accent'],
                                      textcolor=pal['body'])
                 except Exception:
                     pass
 
-            def _open():
-                # Build a small list directly on root (no extra container)
-                # so it stays in the same window coordinate space
-                PW = BTN_W + 24
+            def _open() -> None:
+                PW     = BTN_W + 24
                 ITEM_H = 32.0
-                PH = min(len(choices) * ITEM_H + 8, 280.0)
-                # position: above the button if near bottom, else below
-                pop_y = y + BTN_H + 2 if y < H / 2 else y - PH - 2
+                PH     = min(len(choices) * ITEM_H + 8, 260.0)
+                pop_y  = y + BTN_H + 4 if y < H * 0.5 else y - PH - 4
 
                 pop = bui.containerwidget(
                     parent=root,
@@ -2234,8 +2249,8 @@ class _TransSettingsWindow(_Overlay):
                     color=pal['card'])
 
                 scroll = bui.scrollwidget(
-                    parent=pop,
-                    position=(2, 2), size=(PW - 4, PH - 4),
+                    parent=pop, position=(2, 2),
+                    size=(PW - 4, PH - 4),
                     color=pal['body'], border_opacity=0.0)
                 col = bui.columnwidget(parent=scroll, border=0, margin=0)
 
@@ -2252,63 +2267,50 @@ class _TransSettingsWindow(_Overlay):
                 for ch in choices:
                     is_sel = (ch == state[0])
                     bui.buttonwidget(
-                        parent=col,
-                        size=(PW - 4, ITEM_H),
-                        button_type='square', autoselect=True,
-                        label=ch,
+                        parent=col, size=(PW - 4, ITEM_H),
+                        button_type='square', autoselect=True, label=ch,
                         color=pal['accent'] if is_sel else pal['field'],
                         textcolor=pal['body'] if is_sel else pal['text'],
                         text_scale=0.56,
                         on_activate_call=bui.CallStrict(_pick, ch))
 
             btn = bui.buttonwidget(
-                parent=root,
-                position=(x, y),
-                size=(BTN_W, BTN_H),
+                parent=root, position=(x, y), size=(BTN_W, BTN_H),
                 button_type='square', autoselect=True,
-                label=cur,
-                color=pal['accent'], textcolor=pal['body'],
-                text_scale=0.60,
-                on_activate_call=_open)
+                label=cur, color=pal['accent'], textcolor=pal['body'],
+                text_scale=0.60, on_activate_call=_open)
             state[1] = btn
-            self._btns.append(btn)
-
-        # ── Arrow label helper ────────────────────────────────────────────────
-        def _arrow(y: float) -> None:
-            self.text('accent' if False else 'text',
-                      position=(mid - 10, y),
-                      size=(20, BTN_H), text='→',
-                      scale=0.80, h_align='center', v_align='center')
-            bui.textwidget(edit=self._texts[-1][0], color=pal['accent'])
-            self._texts[-1] = (self._texts[-1][0], 'accent')
+            self._accent_btns.append(btn)
+            return btn
 
         # ── Row builder ───────────────────────────────────────────────────────
         def _build_row(card_y: float, label: str, icon_tex: str,
                        cfg_src: str, cfg_tgt: str,
                        def_src: str, def_tgt: str) -> None:
-            btn_y = card_y + (ROW_H - 4 - BTN_H) / 2
+            btn_y = card_y + (ROW_H - BTN_H) / 2
 
-            # icon
             try:
-                bui.imagewidget(parent=root,
-                                position=(PAD + 4,
-                                          card_y + (ROW_H - 4 - 34) / 2),
-                                size=(34, 34),
-                                texture=bui.gettexture(icon_tex))
+                bui.imagewidget(
+                    parent=root,
+                    position=(PAD + 6, card_y + (ROW_H - 36) / 2),
+                    size=(36, 36),
+                    texture=bui.gettexture(icon_tex))
             except Exception:
                 pass
 
-            # row label (dim)
-            lbl_w = self.text('text',
-                               position=(PAD + 4, card_y + 5),
-                               size=(46, 13), text=label,
-                               scale=0.49, h_align='center', v_align='center')
-            bui.textwidget(edit=lbl_w,
-                           color=tuple(c * 0.60 for c in pal['text']))
-            self._texts[-1] = (lbl_w, 'text')
+            bui.textwidget(
+                parent=root, position=(PAD + 4, card_y + 6),
+                size=(48, 14), text=label, scale=0.49,
+                color=tuple(c * 0.60 for c in pal['text']),
+                h_align='center', v_align='center')
 
             _dropdown(mid - BTN_W - 10, btn_y, _src_all, cfg_src, def_src)
-            _arrow(btn_y)
+
+            bui.textwidget(
+                parent=root, position=(mid - 11, btn_y),
+                size=(22, BTN_H), text='→', scale=0.80,
+                color=pal['accent'], h_align='center', v_align='center')
+
             _dropdown(mid + 10, btn_y, _tgt_all, cfg_tgt, def_tgt)
 
         _build_row(row0_y, 'Others', 'usersButton',
@@ -2318,14 +2320,36 @@ class _TransSettingsWindow(_Overlay):
                    _CFG_TRANS_SRC_Y, _CFG_TRANS_TGT_Y,
                    'Auto Detect', 'English')
 
-        # ── Hint ─────────────────────────────────────────────────────────────
-        self.text('text',
-                  position=(0, 4),
-                  size=(W, HINT_H - 4),
-                  text='Single tap = translate  •  Double tap = settings',
-                  scale=0.43, h_align='center', v_align='center')
-        bui.textwidget(edit=self._texts[-1][0],
-                       color=tuple(c * 0.55 for c in pal['text']))
+    def _tick(self) -> None:
+        try:
+            if not self.get_root_widget().exists():
+                self._timer = None
+                return
+            theme = babase.app.config.get(_CFG_THEME, 'Aurora')
+            self._skin.recolor(_get_theme(theme)['a'])
+            pal = self._skin.pal
+            for btn in self._accent_btns:
+                try:
+                    bui.buttonwidget(edit=btn, color=pal['accent'],
+                                     textcolor=pal['body'])
+                except Exception:
+                    pass
+            try:
+                bui.textwidget(edit=self._title_txt, color=pal['text'])
+                bui.textwidget(edit=self._from_lbl, color=pal['accent'])
+                bui.textwidget(edit=self._to_lbl, color=pal['accent'])
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        try:
+            root = self.get_root_widget()
+            if root and not root.transitioning_out:
+                bui.containerwidget(edit=root, transition='out_scale')
+        except Exception:
+            pass
 
 
 class BetterPartyWindow(bui.Window):
