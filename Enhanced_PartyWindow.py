@@ -38,7 +38,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 3.1 > 3.2 (Fix: remove is_top_level_window arg — not in 1.8.x)
 # Updated: 3.2 > 3.3 (Trans settings: full _Overlay + _Skin with FX and rounded cards)
 # Updated: 3.3 > 3.4 (Trans settings: proper bui.Window + _Skin, solid background, correct layout)
-__version__ = 'v3.4'
+# v3.41: lil fix
+__version__ = 'v3.41'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2232,7 +2233,7 @@ class _TransSettingsWindow(bui.Window):
                 try:
                     bui.buttonwidget(edit=state[1], label=state[0],
                                      color=pal['accent'],
-                                     textcolor=pal['body'])
+                                     textcolor=(0.8,0.8,0.8))
                 except Exception:
                     pass
 
@@ -2277,7 +2278,7 @@ class _TransSettingsWindow(bui.Window):
             btn = bui.buttonwidget(
                 parent=root, position=(x, y), size=(BTN_W, BTN_H),
                 button_type='square', autoselect=True,
-                label=cur, color=pal['accent'], textcolor=pal['body'],
+                label=cur, color=pal['accent'], textcolor=(0.8,0.8,0.8)),
                 text_scale=0.60, on_activate_call=_open)
             state[1] = btn
             self._accent_btns.append(btn)
