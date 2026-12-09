@@ -2278,7 +2278,7 @@ class _TransSettingsWindow(bui.Window):
             btn = bui.buttonwidget(
                 parent=root, position=(x, y), size=(BTN_W, BTN_H),
                 button_type='square', autoselect=True,
-                label=cur, color=pal['accent'], textcolor=(0.8,0.8,0.8)),
+                label=cur, color=pal['accent'], textcolor=(0.8,0.8,0.8),
                 text_scale=0.60, on_activate_call=_open)
             state[1] = btn
             self._accent_btns.append(btn)
