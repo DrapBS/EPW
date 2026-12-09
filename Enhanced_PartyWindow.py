@@ -38,8 +38,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 3.1 > 3.2 (Fix: remove is_top_level_window arg — not in 1.8.x)
 # Updated: 3.2 > 3.3 (Trans settings: full _Overlay + _Skin with FX and rounded cards)
 # Updated: 3.3 > 3.4 (Trans settings: proper bui.Window + _Skin, solid background, correct layout)
-# v3.41: lil fix
-__version__ = 'v3.42'
+# Updated: 3.4 > 3.5 (Some adjustments)
+__version__ = 'v3.5'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
