@@ -39,9 +39,10 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 3.2 > 3.3 (Trans settings: full _Overlay + _Skin with FX and rounded cards)
 # Updated: 3.3 > 3.4 (Trans settings: proper bui.Window + _Skin, solid background, correct layout)
 # Updated: 3.4 > 3.5 (Some adjustments)
+# Updated: 3.7 > 3.8 (Menus: Invite-style flat buttons; 'Translate settings' label)
 # Updated: 3.6 > 3.7 (Fix: options menu empty — no spacerwidget in bauiv1)
 # Updated: 3.5 > 3.6 (i18n ar/en/es/fr + language picker, styled settings menu, gear icon button)
-__version__ = 'v3.7'
+__version__ = 'v3.8'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -305,10 +306,8 @@ _I18N: Dict[str, Dict[str, str]] = {
     'menu_greet': {'en': 'Auto-greet friends: {s}', 'ar': 'ترحيب تلقائي بالأصدقاء: {s}',
                    'es': 'Saludar amigos automáticamente: {s}', 'fr': 'Saluer les amis auto : {s}'},
     'menu_copyip': {'en': 'Copy IP:Port', 'ar': 'نسخ IP:Port', 'es': 'Copiar IP:Puerto', 'fr': "Copier IP:Port"},
-    'menu_trans': {'en': '🌐 Translate: others→{o} / yours→{y}',
-                   'ar': '🌐 الترجمة: الآخرين→{o} / أنت→{y}',
-                   'es': '🌐 Traducir: otros→{o} / tú→{y}',
-                   'fr': '🌐 Traduire : autres→{o} / vous→{y}'},
+    'menu_trans': {'en': 'Translate settings', 'ar': 'إعدادات الترجمة',
+                   'es': 'Ajustes de traducción', 'fr': 'Réglages de traduction'},
     'menu_lang': {'en': '🌍 Language', 'ar': '🌍 اللغة', 'es': '🌍 Idioma', 'fr': '🌍 Langue'},
     'menu_credits': {'en': 'Credits', 'ar': 'عن المود', 'es': 'Créditos', 'fr': 'Crédits'},
     'lang_title': {'en': 'Language', 'ar': 'اللغة', 'es': 'Idioma', 'fr': 'Langue'},
@@ -1458,7 +1457,7 @@ def _options_items() -> Tuple[List[str], List[str]]:
              _T('menu_alerts', s=_onoff(al)),
              _T('menu_greet', s=_onoff(ag)),
              _T('menu_copyip'),
-             _T('menu_trans', o=tgt_o, y=tgt_y),
+             _T('menu_trans'),
              _T('menu_lang'),
              _T('menu_credits')])
 
@@ -1582,6 +1581,37 @@ class _Overlay:
             pass
 
 
+def _fx_button(parent: Any, x: float, y: float, w: float, h: float,
+               label: str, color, call: Any, scale: float = 0.78
+               ) -> Tuple[Any, Any, Any]:
+    """Flat rounded 'Invite style' button: soft corners + gloss strip, with
+    the real (invisible) button on top.  Returns (rrect, text, btn)."""
+    rr = _RRect(parent, x, y, w, h, 9, color=tuple(color))
+    bui.imagewidget(parent=parent, position=(x + 7, y + h / 2),
+                    size=(w - 14, h / 2 - 2), texture=bui.gettexture('white'),
+                    color=(1, 1, 1), opacity=0.2)
+    lum = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
+    tc = (1, 1, 1) if lum < 0.62 else (0.08, 0.08, 0.1)
+    sw, sh = (w - 16) / scale, h / scale
+    txt = bui.textwidget(
+        parent=parent, position=(x + w / 2 - sw / 2, y + h / 2 - sh / 2),
+        size=(sw, sh), scale=scale, h_align='center', v_align='center',
+        text=label, color=tc, shadow=0.35, maxwidth=sw)
+    btn = bui.buttonwidget(
+        parent=parent, position=(x, y), size=(w, h), label='',
+        button_type='square', texture=bui.gettexture('white'),
+        color=(1, 1, 1), opacity=0.0, autoselect=True, on_activate_call=call)
+    return rr, txt, btn
+
+
+def _fx_btn_recolor(item: Tuple[Any, Any], color) -> None:
+    rr, txt = item
+    rr.recolor(tuple(color))
+    lum = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
+    bui.textwidget(edit=txt, color=(1, 1, 1) if lum < 0.62
+                   else (0.08, 0.08, 0.1))
+
+
 class _OptionsMenu(_Overlay):
     """Styled replacement for the stock popup behind the settings button."""
 
@@ -1589,7 +1619,7 @@ class _OptionsMenu(_Overlay):
         self._party_ref = weakref.ref(party)
         choices, display = _options_items()
         W = 340.0
-        ROW, GAP = 36.0, 4.0
+        ROW, GAP = 40.0, 4.0
         view_h = min(len(choices) * ROW + 6, 316.0)
         H = view_h + 76
         super().__init__(W, H, [
@@ -1606,14 +1636,23 @@ class _OptionsMenu(_Overlay):
             parent=self._root, position=(16, 15), size=(W - 32, view_h),
             border_opacity=0.0, color=self._pal['accent'])
         col = bui.columnwidget(parent=scroll, border=0, margin=0)
+        RW = W - 54
+        self._fx_items: List[Tuple[Any, Any]] = []
         for ch, disp in zip(choices, display):
-            b = bui.buttonwidget(
-                parent=col, size=(W - 54, ROW), label=disp,
-                button_type='square', autoselect=True,
-                color=self._pal['accent'], textcolor=self._pal['text'],
-                text_scale=0.78,
-                on_activate_call=bui.CallStrict(self._pick, ch))
-            self._btns.append(b)
+            c = bui.containerwidget(parent=col, size=(RW, ROW),
+                                    background=False)
+            rr, txt, _b = _fx_button(
+                c, 0, 3, RW, ROW - 6, disp, self._pal['accent'],
+                bui.CallStrict(self._pick, ch), scale=0.74)
+            self._fx_items.append((rr, txt))
+
+    def _tick(self) -> None:
+        super()._tick()
+        try:
+            for it in self._fx_items:
+                _fx_btn_recolor(it, self._pal['accent'])
+        except Exception:
+            pass
 
     def _pick(self, choice: str) -> None:
         party = self._party_ref()
@@ -1642,17 +1681,28 @@ class _LangPicker(_Overlay):
             on_activate_call=self.close)
         bui.containerwidget(edit=self._root, cancel_button=close)
         cur = _cur_lang()
+        self._fx_items: List[Tuple[Any, Any]] = []
+        self._fx_cur: List[bool] = []
         y = H - 58 - 18 - ROW
         for code, flag, native in _LANGS:
-            b = self.button(
-                position=(24, y), size=(W - 48, ROW),
-                label=_lang_menu_label(code, flag, native), text_scale=0.9,
-                on_activate_call=bui.CallStrict(self._pick, code))
-            if code == cur:
-                bui.buttonwidget(edit=b, color=(0.25, 0.7, 0.35),
-                                 textcolor=(1, 1, 1))
-                self._btns.remove(b)
+            is_cur = code == cur
+            rr, txt, _b = _fx_button(
+                self._root, 24, y + 2, W - 48, ROW - 4,
+                _lang_menu_label(code, flag, native),
+                (0.1, 0.68, 0.3) if is_cur else self._pal['accent'],
+                bui.CallStrict(self._pick, code), scale=0.85)
+            self._fx_items.append((rr, txt))
+            self._fx_cur.append(is_cur)
             y -= ROW + 6
+
+    def _tick(self) -> None:
+        super()._tick()
+        try:
+            for it, is_cur in zip(self._fx_items, self._fx_cur):
+                _fx_btn_recolor(it, (0.1, 0.68, 0.3) if is_cur
+                                else self._pal['accent'])
+        except Exception:
+            pass
 
     def _pick(self, code: str) -> None:
         party = self._party_ref() if self._party_ref else None
