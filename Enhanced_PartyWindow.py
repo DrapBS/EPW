@@ -57,7 +57,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-__version__ = 'v3.12'
+# Updated: 3.9 - 3.13 (i dont really know what changed lol)
+__version__ = 'v3.13'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2739,7 +2740,7 @@ class _TranslationSettingsWindow(_Overlay):
         super().close()
         party = self._party_ref()
         if party is not None and getattr(party, '_trans_win', None) is self:
-      party._trans_win = None
+            party._trans_win = None
 
 
 _credits_card: Any = None
