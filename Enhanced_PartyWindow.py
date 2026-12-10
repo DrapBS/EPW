@@ -39,8 +39,9 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 3.2 > 3.3 (Trans settings: full _Overlay + _Skin with FX and rounded cards)
 # Updated: 3.3 > 3.4 (Trans settings: proper bui.Window + _Skin, solid background, correct layout)
 # Updated: 3.4 > 3.5 (Some adjustments)
+# Updated: 3.6 > 3.7 (Fix: options menu empty — no spacerwidget in bauiv1)
 # Updated: 3.5 > 3.6 (i18n ar/en/es/fr + language picker, styled settings menu, gear icon button)
-__version__ = 'v3.6'
+__version__ = 'v3.7'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -1589,7 +1590,7 @@ class _OptionsMenu(_Overlay):
         choices, display = _options_items()
         W = 340.0
         ROW, GAP = 36.0, 4.0
-        view_h = min(len(choices) * (ROW + GAP) + 6, 316.0)
+        view_h = min(len(choices) * ROW + 6, 316.0)
         H = view_h + 76
         super().__init__(W, H, [
             (12, H - 58, W - 24, 46, 12, 'head'),
@@ -1613,7 +1614,6 @@ class _OptionsMenu(_Overlay):
                 text_scale=0.78,
                 on_activate_call=bui.CallStrict(self._pick, ch))
             self._btns.append(b)
-            bui.spacerwidget(parent=col, size=(1, GAP))
 
     def _pick(self, choice: str) -> None:
         party = self._party_ref()
