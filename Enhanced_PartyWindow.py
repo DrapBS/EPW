@@ -2738,8 +2738,8 @@ class _TranslationSettingsWindow(_Overlay):
                 pass
         super().close()
         party = self._party_ref()
-        if party is not None and getattr(party, '_trans_settings', None) is self:
-            party._trans_settings = None
+        if party is not None and getattr(party, '_trans_win', None) is self:
+      party._trans_win = None
 
 
 _credits_card: Any = None
@@ -4317,14 +4317,14 @@ class BetterPartyWindow(bui.Window):
             self._translate_field()
 
     def _show_trans_settings(self) -> None:
-        """Open translation settings as a proper styled window with _Skin FX."""
+        """Open translation settings using the shared EPW surface-button UI.""" 
         try:
             if getattr(self, '_trans_win', None) is not None:
                 try:
                     self._trans_win.close()
                 except Exception:
                     pass
-            self._trans_win = _TransSettingsWindow(self)
+            self._trans_win = _TranslationSettingsWindow(self)
         except Exception:
             _print_exception('BetterParty: _show_trans_settings error')
 
