@@ -39,7 +39,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 3.2 > 3.3 (Trans settings: full _Overlay + _Skin with FX and rounded cards)
 # Updated: 3.3 > 3.4 (Trans settings: proper bui.Window + _Skin, solid background, correct layout)
 # Updated: 3.4 > 3.5 (Some adjustments)
-__version__ = 'v3.5'
+# Updated: 3.5 > 3.6 (i18n ar/en/es/fr + language picker, styled settings menu, gear icon button)
+__version__ = 'v3.6'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -255,6 +256,258 @@ _MAX_SAVED_MSGS = 50
 _FX_LEVEL_NAMES = ['Off', 'Low', 'High']
 _SPEED_VALUES = [0.5, 1.0, 1.8]
 _SPEED_NAMES = ['Slow', 'Normal', 'Fast']
+
+# ── Localisation (ar / en / es / fr) ─────────────────────────────────────────
+_CFG_LANG = 'BetterParty_Lang'
+
+# code, flag, native name
+_LANGS: List[Tuple[str, str, str]] = [
+    ('ar', '🇸🇦', 'عربية'),
+    ('en', '🇬🇧', 'English'),
+    ('es', '🇪🇸', 'Español'),
+    ('fr', '🇫🇷', 'Français'),
+]
+
+# How each language is called in each UI language ("name with current lang").
+_LANG_IN: Dict[str, Dict[str, str]] = {
+    'ar': {'ar': 'العربية', 'en': 'الإنجليزية', 'es': 'الإسبانية', 'fr': 'الفرنسية'},
+    'en': {'ar': 'Arabic', 'en': 'English', 'es': 'Spanish', 'fr': 'French'},
+    'es': {'ar': 'Árabe', 'en': 'Inglés', 'es': 'Español', 'fr': 'Francés'},
+    'fr': {'ar': 'Arabe', 'en': 'Anglais', 'es': 'Espagnol', 'fr': 'Français'},
+}
+
+_I18N: Dict[str, Dict[str, str]] = {
+    # ── generic ──
+    'on': {'en': 'On', 'ar': 'مفعّل', 'es': 'Activado', 'fr': 'Activé'},
+    'off': {'en': 'Off', 'ar': 'متوقف', 'es': 'Desactivado', 'fr': 'Désactivé'},
+    'close': {'en': 'Close', 'ar': 'إغلاق', 'es': 'Cerrar', 'fr': 'Fermer'},
+    'exit': {'en': 'Exit', 'ar': 'خروج', 'es': 'Salir', 'fr': 'Quitter'},
+    'save': {'en': 'Save', 'ar': 'حفظ', 'es': 'Guardar', 'fr': 'Enregistrer'},
+    'copy': {'en': 'Copy', 'ar': 'نسخ', 'es': 'Copiar', 'fr': 'Copier'},
+    'add': {'en': 'Add', 'ar': 'إضافة', 'es': 'Añadir', 'fr': 'Ajouter'},
+    'remove': {'en': 'Remove', 'ar': 'حذف', 'es': 'Quitar', 'fr': 'Retirer'},
+    'change': {'en': 'Change', 'ar': 'تغيير', 'es': 'Cambiar', 'fr': 'Modifier'},
+    'join_first': {'en': 'Join a server first',
+                   'ar': 'ادخل إلى سيرفر أولاً',
+                   'es': 'Primero únete a un servidor',
+                   'fr': "Rejoignez d'abord un serveur"},
+    # ── ... menu ──
+    'menu_title': {'en': 'Options', 'ar': 'الخيارات', 'es': 'Opciones', 'fr': 'Options'},
+    'menu_profile': {'en': 'Profile', 'ar': 'الملف الشخصي', 'es': 'Perfil', 'fr': 'Profil'},
+    'menu_mute': {'en': 'Mute chat', 'ar': 'كتم الشات', 'es': 'Silenciar chat', 'fr': 'Couper le chat'},
+    'menu_unmute': {'en': 'Unmute chat', 'ar': 'إلغاء كتم الشات', 'es': 'Activar chat', 'fr': 'Réactiver le chat'},
+    'menu_clear': {'en': 'Clear chat', 'ar': 'مسح الشات', 'es': 'Borrar chat', 'fr': 'Effacer le chat'},
+    'menu_reconnect': {'en': 'Auto-reconnect: {s}', 'ar': 'إعادة الاتصال تلقائياً: {s}',
+                       'es': 'Reconexión automática: {s}', 'fr': 'Reconnexion auto : {s}'},
+    'menu_alerts': {'en': 'Mention alerts: {s}', 'ar': 'تنبيهات الإشارة: {s}',
+                    'es': 'Avisos de mención: {s}', 'fr': 'Alertes de mention : {s}'},
+    'menu_greet': {'en': 'Auto-greet friends: {s}', 'ar': 'ترحيب تلقائي بالأصدقاء: {s}',
+                   'es': 'Saludar amigos automáticamente: {s}', 'fr': 'Saluer les amis auto : {s}'},
+    'menu_copyip': {'en': 'Copy IP:Port', 'ar': 'نسخ IP:Port', 'es': 'Copiar IP:Puerto', 'fr': "Copier IP:Port"},
+    'menu_trans': {'en': '🌐 Translate: others→{o} / yours→{y}',
+                   'ar': '🌐 الترجمة: الآخرين→{o} / أنت→{y}',
+                   'es': '🌐 Traducir: otros→{o} / tú→{y}',
+                   'fr': '🌐 Traduire : autres→{o} / vous→{y}'},
+    'menu_lang': {'en': '🌍 Language', 'ar': '🌍 اللغة', 'es': '🌍 Idioma', 'fr': '🌍 Langue'},
+    'menu_credits': {'en': 'Credits', 'ar': 'عن المود', 'es': 'Créditos', 'fr': 'Crédits'},
+    'lang_title': {'en': 'Language', 'ar': 'اللغة', 'es': 'Idioma', 'fr': 'Langue'},
+    'lang_set': {'en': 'Language: {n}', 'ar': 'اللغة: {n}', 'es': 'Idioma: {n}', 'fr': 'Langue : {n}'},
+    # ── live status / reconnect ──
+    'disc_reconnect': {
+        'en': 'Disconnected. Auto-reconnect in 5 s (turn it off in the ... menu)',
+        'ar': 'انقطع الاتصال. سنعيد المحاولة بعد 5 ثوانٍ (يمكنك إيقاف ذلك من قائمة ...)',
+        'es': 'Desconectado. Reconectando en 5 s (puedes desactivarlo en el menú ...)',
+        'fr': 'Déconnecté. Reconnexion dans 5 s (désactivable dans le menu ...)'},
+    'reconnect_gave_up': {'en': 'Auto-reconnect gave up',
+                          'ar': 'تعذّرت إعادة الاتصال، تم التوقف',
+                          'es': 'Se canceló la reconexión automática',
+                          'fr': 'Reconnexion automatique abandonnée'},
+    'reconnecting': {'en': 'Reconnecting ({n}/3) ...', 'ar': 'جارٍ إعادة الاتصال ({n}/3) ...',
+                     'es': 'Reconectando ({n}/3) ...', 'fr': 'Reconnexion ({n}/3) ...'},
+    'opening_discord': {'en': 'Opening Discord ...', 'ar': 'جارٍ فتح ديسكورد ...',
+                        'es': 'Abriendo Discord ...', 'fr': 'Ouverture de Discord ...'},
+    'discord_copied': {'en': 'Discord link copied', 'ar': 'تم نسخ رابط ديسكورد',
+                       'es': 'Enlace de Discord copiado', 'fr': 'Lien Discord copié'},
+    'sub_online': {'en': 'online {t}   |   {n} players', 'ar': 'متصل {t}   |   {n} لاعبين',
+                   'es': 'en línea {t}   |   {n} jugadores', 'fr': 'en ligne {t}   |   {n} joueurs'},
+    'sub_connecting': {'en': 'connecting...', 'ar': 'جارٍ الاتصال...',
+                       'es': 'conectando...', 'fr': 'connexion...'},
+    'sub_hosting': {'en': 'hosting   |   {n} players', 'ar': 'استضافة   |   {n} لاعبين',
+                    'es': 'anfitrión   |   {n} jugadores', 'fr': 'hôte   |   {n} joueurs'},
+    'sub_offline': {'en': 'not connected', 'ar': 'غير متصل', 'es': 'sin conexión', 'fr': 'non connecté'},
+    # ── credits / edit server ──
+    'credits_title': {'en': 'Credits', 'ar': 'عن المود', 'es': 'Créditos', 'fr': 'Crédits'},
+    'edit_server': {'en': 'Edit server', 'ar': 'تعديل السيرفر', 'es': 'Editar servidor', 'fr': 'Modifier le serveur'},
+    'f_name': {'en': 'Name', 'ar': 'الاسم', 'es': 'Nombre', 'fr': 'Nom'},
+    'f_address': {'en': 'Address', 'ar': 'العنوان', 'es': 'Dirección', 'fr': 'Adresse'},
+    'f_port': {'en': 'Port', 'ar': 'المنفذ', 'es': 'Puerto', 'fr': 'Port'},
+    'bad_addr': {'en': 'Invalid address or port', 'ar': 'عنوان أو منفذ غير صالح',
+                 'es': 'Dirección o puerto no válido', 'fr': 'Adresse ou port invalide'},
+    # ── server hub ──
+    'hub_title': {'en': 'Servers', 'ar': 'السيرفرات', 'es': 'Servidores', 'fr': 'Serveurs'},
+    'hub_history': {'en': 'History', 'ar': 'السجل', 'es': 'Historial', 'fr': 'Historique'},
+    'hub_favs': {'en': 'Favorites', 'ar': 'المفضلة', 'es': 'Favoritos', 'fr': 'Favoris'},
+    'hub_search': {'en': 'search...', 'ar': 'بحث...', 'es': 'buscar...', 'fr': 'rechercher...'},
+    'hub_search_desc': {'en': 'Search', 'ar': 'بحث', 'es': 'Buscar', 'fr': 'Recherche'},
+    'hub_join': {'en': 'JOIN', 'ar': 'دخول', 'es': 'UNIRSE', 'fr': 'REJOINDRE'},
+    'hub_fav': {'en': 'Favorite', 'ar': 'تفضيل', 'es': 'Favorito', 'fr': 'Favori'},
+    'hub_unfav': {'en': 'Unfavorite', 'ar': 'إزالة من المفضلة', 'es': 'Quitar favorito', 'fr': 'Retirer des favoris'},
+    'hub_edit': {'en': 'Edit name/ip/port', 'ar': 'تعديل الاسم / IP / المنفذ',
+                 'es': 'Editar nombre/ip/puerto', 'fr': 'Modifier nom/ip/port'},
+    'hub_ping_all': {'en': 'Ping all', 'ar': 'فحص الكل', 'es': 'Ping a todos', 'fr': 'Ping de tous'},
+    'hub_delete': {'en': 'Delete', 'ar': 'حذف', 'es': 'Eliminar', 'fr': 'Supprimer'},
+    'hub_sort': {'en': 'Sort: {s}', 'ar': 'الترتيب: {s}', 'es': 'Orden: {s}', 'fr': 'Tri : {s}'},
+    'sort_recent': {'en': 'Recent', 'ar': 'الأحدث', 'es': 'Recientes', 'fr': 'Récents'},
+    'sort_name': {'en': 'A-Z', 'ar': 'أبجدي', 'es': 'A-Z', 'fr': 'A-Z'},
+    'sort_joins': {'en': 'Most joined', 'ar': 'الأكثر دخولاً', 'es': 'Más visitados', 'fr': 'Les plus rejoints'},
+    'sort_ping': {'en': 'Ping', 'ar': 'البنج', 'es': 'Ping', 'fr': 'Ping'},
+    'select_server': {'en': 'Select a server first', 'ar': 'اختر سيرفراً أولاً',
+                      'es': 'Primero elige un servidor', 'fr': "Choisissez d'abord un serveur"},
+    'joining': {'en': 'Joining {n} ...', 'ar': 'جارٍ الدخول إلى {n} ...',
+                'es': 'Uniéndose a {n} ...', 'fr': 'Connexion à {n} ...'},
+    'fav_removed': {'en': 'Removed from favorites: {n}', 'ar': 'أُزيل من المفضلة: {n}',
+                    'es': 'Quitado de favoritos: {n}', 'fr': 'Retiré des favoris : {n}'},
+    'fav_saved': {'en': 'Saved to favorites: {n}', 'ar': 'أُضيف إلى المفضلة: {n}',
+                  'es': 'Guardado en favoritos: {n}', 'fr': 'Ajouté aux favoris : {n}'},
+    'fav_added2': {'en': 'Saved: {n}  ({a})', 'ar': 'تم الحفظ: {n}  ({a})',
+                   'es': 'Guardado: {n}  ({a})', 'fr': 'Enregistré : {n}  ({a})'},
+    'fav_renamed': {'en': 'Renamed favorite: {o} -> {n}', 'ar': 'تمت إعادة تسمية المفضلة: {o} ← {n}',
+                    'es': 'Favorito renombrado: {o} -> {n}', 'fr': 'Favori renommé : {o} -> {n}'},
+    'fav_exists': {'en': 'Already in favorites: {n}', 'ar': 'موجود بالفعل في المفضلة: {n}',
+                   'es': 'Ya está en favoritos: {n}', 'fr': 'Déjà dans les favoris : {n}'},
+    # ── player card ──
+    'pc_account': {'en': 'ACCOUNT NAME', 'ar': 'اسم الحساب', 'es': 'NOMBRE DE CUENTA', 'fr': 'NOM DU COMPTE'},
+    'pc_profile': {'en': 'PROFILE NAME', 'ar': 'اسم البروفايل', 'es': 'NOMBRE DE PERFIL', 'fr': 'NOM DU PROFIL'},
+    'pc_client': {'en': 'CLIENT ID', 'ar': 'معرّف العميل', 'es': 'ID DE CLIENTE', 'fr': 'ID CLIENT'},
+    'pc_nick': {'en': 'NICKNAME', 'ar': 'اللقب', 'es': 'APODO', 'fr': 'SURNOM'},
+    'pc_notset': {'en': 'Not set', 'ar': 'غير محدد', 'es': 'Sin definir', 'fr': 'Non défini'},
+    'pc_player': {'en': 'Player', 'ar': 'لاعب', 'es': 'Jugador', 'fr': 'Joueur'},
+    'pc_hint': {'en': 'tap Add to put a name in your message box',
+                'ar': 'اضغط «إضافة» لوضع الاسم في خانة رسالتك',
+                'es': 'pulsa Añadir para poner el nombre en tu mensaje',
+                'fr': 'appuyez sur Ajouter pour mettre le nom dans votre message'},
+    'pc_host': {'en': 'host', 'ar': 'المضيف', 'es': 'anfitrión', 'fr': 'hôte'},
+    'pc_client_n': {'en': 'client {c}', 'ar': 'عميل {c}', 'es': 'cliente {c}', 'fr': 'client {c}'},
+    'pc_addnick': {'en': 'Add Nick', 'ar': 'إضافة لقب', 'es': 'Añadir apodo', 'fr': 'Ajouter surnom'},
+    'pc_kick': {'en': 'Kick / admin ...', 'ar': 'طرد / إدارة ...', 'es': 'Expulsar / admin ...', 'fr': 'Exclure / admin ...'},
+    'pc_noid': {'en': 'Could not identify player', 'ar': 'تعذّر التعرّف على اللاعب',
+                'es': 'No se pudo identificar al jugador', 'fr': "Impossible d'identifier le joueur"},
+    'pc_nickset': {'en': 'Nickname set: #{n}', 'ar': 'تم تعيين اللقب: #{n}',
+                   'es': 'Apodo asignado: #{n}', 'fr': 'Surnom défini : #{n}'},
+    'pc_nickrm': {'en': 'Nickname removed', 'ar': 'تم حذف اللقب', 'es': 'Apodo eliminado', 'fr': 'Surnom supprimé'},
+    'pc_added': {'en': 'Added to message: {v}', 'ar': 'أُضيف إلى الرسالة: {v}',
+                 'es': 'Añadido al mensaje: {v}', 'fr': 'Ajouté au message : {v}'},
+    # ── translation settings ──
+    'ts_title': {'en': 'Translation Settings', 'ar': 'إعدادات الترجمة',
+                 'es': 'Ajustes de traducción', 'fr': 'Réglages de traduction'},
+    'ts_from': {'en': 'FROM', 'ar': 'من', 'es': 'DE', 'fr': 'DE'},
+    'ts_to': {'en': 'TO', 'ar': 'إلى', 'es': 'A', 'fr': 'VERS'},
+    'ts_hint': {'en': 'Single tap = translate  •  Double tap = settings',
+                'ar': 'ضغطة واحدة = ترجمة  •  ضغطتان = الإعدادات',
+                'es': 'Un toque = traducir  •  Doble toque = ajustes',
+                'fr': 'Un appui = traduire  •  Double appui = réglages'},
+    'ts_others': {'en': 'Others', 'ar': 'الآخرون', 'es': 'Otros', 'fr': 'Autres'},
+    'ts_you': {'en': 'You', 'ar': 'أنت', 'es': 'Tú', 'fr': 'Vous'},
+    'tr_net': {'en': 'Translate: network error', 'ar': 'الترجمة: خطأ في الاتصال',
+               'es': 'Traducción: error de red', 'fr': 'Traduction : erreur réseau'},
+    'tr_parse': {'en': 'Translate: failed to parse response', 'ar': 'الترجمة: تعذّرت قراءة الرد',
+                 'es': 'Traducción: respuesta no válida', 'fr': 'Traduction : réponse illisible'},
+    'tr_working': {'en': 'Translating…', 'ar': 'جارٍ الترجمة…', 'es': 'Traduciendo…', 'fr': 'Traduction…'},
+    'tr_nothing': {'en': 'Nothing to translate', 'ar': 'لا يوجد ما يُترجم',
+                   'es': 'No hay nada que traducir', 'fr': 'Rien à traduire'},
+    # ── main window ──
+    'style': {'en': 'Style', 'ar': 'المظهر', 'es': 'Estilo', 'fr': 'Style'},
+    'quick': {'en': 'Quick', 'ar': 'سريع', 'es': 'Rápido', 'fr': 'Rapide'},
+    'nobody': {'en': 'nobody here yet', 'ar': 'لا أحد هنا بعد', 'es': 'aún no hay nadie', 'fr': "personne pour l'instant"},
+    'saved_title': {'en': 'Saved Messages', 'ar': 'الرسائل المحفوظة', 'es': 'Mensajes guardados', 'fr': 'Messages enregistrés'},
+    'saved_none': {'en': 'No saved messages yet', 'ar': 'لا توجد رسائل محفوظة بعد',
+                   'es': 'Aún no hay mensajes guardados', 'fr': 'Aucun message enregistré'},
+    'msg_saved': {'en': 'Message saved ☆', 'ar': 'تم حفظ الرسالة ☆', 'es': 'Mensaje guardado ☆', 'fr': 'Message enregistré ☆'},
+    'chat_empty': {'en': 'Empty chat', 'ar': 'الشات فارغ', 'es': 'El chat está vacío', 'fr': 'Le chat est vide'},
+    'no_ping': {'en': 'No ping yet', 'ar': 'لا يوجد بنج بعد', 'es': 'Aún no hay ping', 'fr': 'Pas encore de ping'},
+    'type_first': {'en': 'Type something in the box first', 'ar': 'اكتب شيئاً في الخانة أولاً',
+                   'es': 'Escribe algo en el cuadro primero', 'fr': "Écrivez d'abord quelque chose"},
+    'list_added': {'en': 'Added: {t}', 'ar': 'تمت الإضافة: {t}', 'es': 'Añadido: {t}', 'fr': 'Ajouté : {t}'},
+    'list_removed': {'en': 'Removed: {t}', 'ar': 'تم الحذف: {t}', 'es': 'Eliminado: {t}', 'fr': 'Supprimé : {t}'},
+    # ── message / member menus ──
+    'mm_reply': {'en': '↩ Reply', 'ar': '↩ رد', 'es': '↩ Responder', 'fr': '↩ Répondre'},
+    'mm_translate': {'en': 'Translate', 'ar': 'ترجمة', 'es': 'Traducir', 'fr': 'Traduire'},
+    'mm_save': {'en': '☆ Save', 'ar': '☆ حفظ', 'es': '☆ Guardar', 'fr': '☆ Enregistrer'},
+    'mm_copy': {'en': 'Copy', 'ar': 'نسخ', 'es': 'Copiar', 'fr': 'Copier'},
+    'mb_kick': {'en': 'Kick', 'ar': 'طرد', 'es': 'Expulsar', 'fr': 'Exclure'},
+    'mb_kickvote': {'en': 'Kick vote', 'ar': 'تصويت طرد', 'es': 'Votar expulsión', 'fr': "Vote d'exclusion"},
+    'mb_chatcmd': {'en': 'Chat: /{c}', 'ar': 'أمر الشات: /{c}', 'es': 'Chat: /{c}', 'fr': 'Chat : /{c}'},
+    'mb_copyname': {'en': 'Copy name', 'ar': 'نسخ الاسم', 'es': 'Copiar nombre', 'fr': 'Copier le nom'},
+    'mb_nick': {'en': 'Nick: #{n}', 'ar': 'اللقب: #{n}', 'es': 'Apodo: #{n}', 'fr': 'Surnom : #{n}'},
+    # ── style menu ──
+    'st_themes': {'en': 'Themes  ({n})', 'ar': 'الثيمات  ({n})', 'es': 'Temas  ({n})', 'fr': 'Thèmes  ({n})'},
+    'st_custom': {'en': 'Custom colors', 'ar': 'ألوان مخصصة', 'es': 'Colores personalizados', 'fr': 'Couleurs personnalisées'},
+    'st_random': {'en': 'Random theme', 'ar': 'ثيم عشوائي', 'es': 'Tema aleatorio', 'fr': 'Thème aléatoire'},
+    'st_auto': {'en': 'Auto theme: {s}', 'ar': 'ثيم تلقائي: {s}', 'es': 'Tema automático: {s}', 'fr': 'Thème auto : {s}'},
+    'st_fx': {'en': 'Effects: {s}', 'ar': 'المؤثرات: {s}', 'es': 'Efectos: {s}', 'fr': 'Effets : {s}'},
+    'st_speed': {'en': 'Speed: {s}', 'ar': 'السرعة: {s}', 'es': 'Velocidad: {s}', 'fr': 'Vitesse : {s}'},
+    'st_anim': {'en': 'Animation speed: {s}', 'ar': 'سرعة الحركة: {s}', 'es': 'Velocidad de animación: {s}', 'fr': "Vitesse d'animation : {s}"},
+    'st_theme_msg': {'en': 'Theme: {n}', 'ar': 'الثيم: {n}', 'es': 'Tema: {n}', 'fr': 'Thème : {n}'},
+    'fx_0': {'en': 'Off', 'ar': 'متوقفة', 'es': 'Desactivados', 'fr': 'Désactivés'},
+    'fx_1': {'en': 'Low', 'ar': 'خفيفة', 'es': 'Bajos', 'fr': 'Réduits'},
+    'fx_2': {'en': 'High', 'ar': 'عالية', 'es': 'Altos', 'fr': 'Élevés'},
+    'sp_0': {'en': 'Slow', 'ar': 'بطيئة', 'es': 'Lenta', 'fr': 'Lente'},
+    'sp_1': {'en': 'Normal', 'ar': 'عادية', 'es': 'Normal', 'fr': 'Normale'},
+    'sp_2': {'en': 'Fast', 'ar': 'سريعة', 'es': 'Rápida', 'fr': 'Rapide'},
+    # ── updater ──
+    'up_title': {'en': 'EPW Update Available', 'ar': 'تحديث جديد متاح لـ EPW',
+                 'es': 'Actualización de EPW disponible', 'fr': 'Mise à jour EPW disponible'},
+    'up_new': {'en': 'New version {v}, released — download it now',
+               'ar': 'صدر الإصدار {v} — حمّله الآن',
+               'es': 'Nueva versión {v} disponible: descárgala ahora',
+               'fr': 'Nouvelle version {v} disponible — téléchargez-la maintenant'},
+    'up_ready': {'en': 'The update is ready. Tap download to apply it now.',
+                 'ar': 'التحديث جاهز. اضغط «تحميل» لتطبيقه الآن.',
+                 'es': 'La actualización está lista. Pulsa descargar para aplicarla.',
+                 'fr': 'La mise à jour est prête. Appuyez sur télécharger pour l\'appliquer.'},
+    'up_btn': {'en': '⬇  Download & Apply', 'ar': '⬇  تحميل وتطبيق',
+               'es': '⬇  Descargar y aplicar', 'fr': '⬇  Télécharger et appliquer'},
+    'up_inbox': {'en': 'Or open inbox to see all messages', 'ar': 'أو افتح الوارد لعرض كل الرسائل',
+                 'es': 'O abre la bandeja para ver todos los mensajes',
+                 'fr': 'Ou ouvrez la boîte de réception pour tout voir'},
+    'up_applying': {'en': 'Applying update…', 'ar': 'جارٍ تطبيق التحديث…',
+                    'es': 'Aplicando actualización…', 'fr': 'Application de la mise à jour…'},
+    'up_failed': {'en': 'Update failed — please restart', 'ar': 'فشل التحديث — أعد تشغيل اللعبة',
+                  'es': 'Falló la actualización: reinicia el juego', 'fr': 'Échec de la mise à jour — redémarrez le jeu'},
+    'up_newmsg': {'en': 'New message, check inbox.', 'ar': 'رسالة جديدة، تفقّد الوارد.',
+                  'es': 'Mensaje nuevo, revisa la bandeja.', 'fr': 'Nouveau message, consultez la boîte.'},
+    'up_avail': {'en': 'EPW {v} available — check inbox!', 'ar': 'EPW {v} متاح — تفقّد الوارد!',
+                 'es': 'EPW {v} disponible: ¡revisa la bandeja!', 'fr': 'EPW {v} disponible — consultez la boîte !'},
+}
+
+
+def _cur_lang() -> str:
+    try:
+        lg = babase.app.config.get(_CFG_LANG, 'en')
+    except Exception:
+        lg = 'en'
+    return lg if lg in _LANG_IN else 'en'
+
+
+def _T(key: str, **kw: Any) -> str:
+    """Translate UI string `key` into the current language."""
+    row = _I18N.get(key)
+    if row is None:
+        return key
+    s = row.get(_cur_lang()) or row.get('en') or key
+    if kw:
+        try:
+            s = s.format(**kw)
+        except Exception:
+            pass
+    return s
+
+
+def _lang_menu_label(code: str, flag: str, native: str) -> str:
+    """'🇸🇦 | عربية · <name in current language>' (suffix skipped if same)."""
+    cur = _LANG_IN[_cur_lang()][code]
+    return f'{flag} | {native}' + ('' if cur == native else f' · {cur}')
+
 
 THEMES: Dict[str, Dict[str, Any]] = {
     'Aurora': dict(a=(0.16, 0.38, 0.92), b=(0.16, 0.75, 0.35), mode='wave',
@@ -1036,8 +1289,7 @@ def _tracker_tick() -> None:
             if cfg.get(_CFG_RECONNECT, False) and not _L.user_left and _L.target:
                 _L.reconnect_tries = 0
                 _L.reconnect_at = now + 5.0
-                bui.screenmessage('Disconnected. Auto-reconnect in 5 s '
-                                  '(turn it off in the ... menu)',
+                bui.screenmessage(_T('disc_reconnect'),
                                   color=(1, 0.8, 0.3))
             _L.user_left = False
         if _L.reconnect_at is not None and now >= _L.reconnect_at:
@@ -1047,9 +1299,9 @@ def _tracker_tick() -> None:
             _L.reconnect_tries += 1
             if _L.reconnect_tries > 3:
                 _L.reconnect_at = None
-                bui.screenmessage('Auto-reconnect gave up', color=(1, 0.4, 0.4))
+                bui.screenmessage(_T('reconnect_gave_up'), color=(1, 0.4, 0.4))
                 return
-            bui.screenmessage(f'Reconnecting ({_L.reconnect_tries}/3) ...',
+            bui.screenmessage(_T('reconnecting', n=_L.reconnect_tries),
                               color=(0.5, 1, 0.7))
             _L.reconnect_at = now + 10.0
             join_server(_L.target[0], _L.target[1])
@@ -1171,14 +1423,18 @@ def _dim(color, k: float = 0.5):
 def _open_discord() -> None:
     try:
         bui.open_url(_DISCORD_URL)
-        bui.screenmessage('Opening Discord ...', color=(0.55, 0.62, 1.0))
+        bui.screenmessage(_T('opening_discord'), color=(0.55, 0.62, 1.0))
     except Exception:
         try:
             if bui.clipboard_is_supported():
                 bui.clipboard_set_text(_DISCORD_URL)
         except Exception:
             pass
-        bui.screenmessage('Discord link copied', color=(0.55, 0.62, 1.0))
+        bui.screenmessage(_T('discord_copied'), color=(0.55, 0.62, 1.0))
+
+
+def _onoff(v: Any) -> str:
+    return _T('on' if v else 'off')
 
 
 def _options_items() -> Tuple[List[str], List[str]]:
@@ -1193,15 +1449,17 @@ def _options_items() -> Tuple[List[str], List[str]]:
     tgt_o = cfg.get(_CFG_TRANS_TGT_O, 'English')
     tgt_y = cfg.get(_CFG_TRANS_TGT_Y, 'English')
     return (['profile', 'mute', 'clear', 'reconnect', 'alerts',
-             'autogreet', 'copyip', 'trans_settings', 'credits'],
-            ['Profile',
-             'Unmute chat' if muted else 'Mute chat', 'Clear chat',
-             f"Auto-reconnect: {'On' if rc else 'Off'}",
-             f"Mention alerts: {'On' if al else 'Off'}",
-             f"Auto-greet friends: {'On' if ag else 'Off'}",
-             'Copy IP:Port',
-             f'🌐 Translate: others→{tgt_o} / yours→{tgt_y}',
-             'Credits'])
+             'autogreet', 'copyip', 'trans_settings', 'language', 'credits'],
+            [_T('menu_profile'),
+             _T('menu_unmute') if muted else _T('menu_mute'),
+             _T('menu_clear'),
+             _T('menu_reconnect', s=_onoff(rc)),
+             _T('menu_alerts', s=_onoff(al)),
+             _T('menu_greet', s=_onoff(ag)),
+             _T('menu_copyip'),
+             _T('menu_trans', o=tgt_o, y=tgt_y),
+             _T('menu_lang'),
+             _T('menu_credits')])
 
 
 def _options_choice(choice: str, party: Any = None) -> None:
@@ -1224,13 +1482,13 @@ def _options_choice(choice: str, party: Any = None) -> None:
         if not cfg[_CFG_RECONNECT]:
             _L.reconnect_at = None
         bui.screenmessage(
-            f"Auto-reconnect: {'On' if cfg[_CFG_RECONNECT] else 'Off'}",
+            _T('menu_reconnect', s=_onoff(cfg[_CFG_RECONNECT])),
             color=(0.8, 0.9, 1))
     elif choice == 'alerts':
         cfg[_CFG_ALERTS] = not cfg.get(_CFG_ALERTS, True)
         cfg.commit()
         bui.screenmessage(
-            f"Mention alerts: {'On' if cfg[_CFG_ALERTS] else 'Off'}",
+            _T('menu_alerts', s=_onoff(cfg[_CFG_ALERTS])),
             color=(0.8, 0.9, 1))
     elif choice == 'autogreet':
         try:
@@ -1238,7 +1496,7 @@ def _options_choice(choice: str, party: Any = None) -> None:
             cfg[_CFG_AUTO_GREET] = new_val
             cfg.commit()
             bui.screenmessage(
-                f"Auto-greet friends: {'On' if new_val else 'Off'}",
+                _T('menu_greet', s=_onoff(new_val)),
                 color=(0.8, 0.9, 1))
         except Exception:
             pass
@@ -1248,11 +1506,13 @@ def _options_choice(choice: str, party: Any = None) -> None:
             bui.screenmessage(babase.Lstr(resource='copyConfirmText'),
                               color=(0, 1, 0))
         else:
-            bui.screenmessage('Join a server first', color=(1, 1, 0))
+            bui.screenmessage(_T('join_first'), color=(1, 1, 0))
             bui.getsound('error').play()
     elif choice == 'trans_settings':
         if party is not None:
             party._show_trans_settings()
+    elif choice == 'language':
+        _open_lang_picker(party)
     elif choice == 'credits':
         _open_credits()
 
@@ -1321,6 +1581,107 @@ class _Overlay:
             pass
 
 
+class _OptionsMenu(_Overlay):
+    """Styled replacement for the stock popup behind the settings button."""
+
+    def __init__(self, party: Any) -> None:
+        self._party_ref = weakref.ref(party)
+        choices, display = _options_items()
+        W = 340.0
+        ROW, GAP = 36.0, 4.0
+        view_h = min(len(choices) * (ROW + GAP) + 6, 316.0)
+        H = view_h + 76
+        super().__init__(W, H, [
+            (12, H - 58, W - 24, 46, 12, 'head'),
+            (12, 12, W - 24, view_h + 6, 12, 'card')])
+        self.text('text', position=(W / 2, H - 35), size=(0, 0), scale=0.95,
+                  text=_T('menu_title'), h_align='center', v_align='center')
+        close = self.button(
+            position=(18, H - 54), size=(34, 34),
+            label=_special_char(bui.SpecialChar.CLOSE),
+            on_activate_call=self.close)
+        bui.containerwidget(edit=self._root, cancel_button=close)
+        scroll = bui.scrollwidget(
+            parent=self._root, position=(16, 15), size=(W - 32, view_h),
+            border_opacity=0.0, color=self._pal['accent'])
+        col = bui.columnwidget(parent=scroll, border=0, margin=0)
+        for ch, disp in zip(choices, display):
+            b = bui.buttonwidget(
+                parent=col, size=(W - 54, ROW), label=disp,
+                button_type='square', autoselect=True,
+                color=self._pal['accent'], textcolor=self._pal['text'],
+                text_scale=0.78,
+                on_activate_call=bui.CallStrict(self._pick, ch))
+            self._btns.append(b)
+            bui.spacerwidget(parent=col, size=(1, GAP))
+
+    def _pick(self, choice: str) -> None:
+        party = self._party_ref()
+        self.close()
+        _options_choice(choice, party)
+        if choice == 'mute' and party is not None:
+            try:
+                party._update()
+            except Exception:
+                pass
+
+
+class _LangPicker(_Overlay):
+    def __init__(self, party: Any) -> None:
+        self._party_ref = weakref.ref(party) if party is not None else None
+        W, ROW = 340.0, 44.0
+        H = 76 + len(_LANGS) * (ROW + 6) + 12
+        super().__init__(W, H, [
+            (12, H - 58, W - 24, 46, 12, 'head'),
+            (12, 12, W - 24, H - 58 - 18, 12, 'card')])
+        self.text('text', position=(W / 2, H - 35), size=(0, 0), scale=0.95,
+                  text=_T('lang_title'), h_align='center', v_align='center')
+        close = self.button(
+            position=(18, H - 54), size=(34, 34),
+            label=_special_char(bui.SpecialChar.CLOSE),
+            on_activate_call=self.close)
+        bui.containerwidget(edit=self._root, cancel_button=close)
+        cur = _cur_lang()
+        y = H - 58 - 18 - ROW
+        for code, flag, native in _LANGS:
+            b = self.button(
+                position=(24, y), size=(W - 48, ROW),
+                label=_lang_menu_label(code, flag, native), text_scale=0.9,
+                on_activate_call=bui.CallStrict(self._pick, code))
+            if code == cur:
+                bui.buttonwidget(edit=b, color=(0.25, 0.7, 0.35),
+                                 textcolor=(1, 1, 1))
+                self._btns.remove(b)
+            y -= ROW + 6
+
+    def _pick(self, code: str) -> None:
+        party = self._party_ref() if self._party_ref else None
+        self.close()
+        _apply_language(code, party)
+
+
+def _open_lang_picker(party: Any) -> None:
+    bui.getsound('swish').play()
+    _LangPicker(party)
+
+
+def _apply_language(code: str, party: Any) -> None:
+    """Save the language and rebuild the party window so it takes effect."""
+    cfg = babase.app.config
+    if code not in _LANG_IN:
+        return
+    cfg[_CFG_LANG] = code
+    cfg.commit()
+    bui.screenmessage(_T('lang_set', n=_LANG_IN[code][code]),
+                      color=(0.5, 1, 0.7))
+    try:
+        if party is not None:
+            party.close()
+        bui.apptimer(0.45, lambda: _party_window_factory())
+    except Exception:
+        _print_exception('BetterParty: language switch failed')
+
+
 class _CreditsCard(_Overlay):
     def __init__(self) -> None:
         lines = textwrap.wrap(_CREDITS_BODY, 42)
@@ -1332,7 +1693,7 @@ class _CreditsCard(_Overlay):
             (12, H - 58, W - 24, 46, 12, 'head'),
             (12, 62, W - 24, content_h, 12, 'card')])
         self.text('text', position=(W / 2, H - 35), size=(0, 0), scale=1.0,
-                  text='Credits', h_align='center', v_align='center')
+                  text=_T('credits_title'), h_align='center', v_align='center')
         top = 62 + content_h
         for i, line in enumerate(lines):
             self.text('text', position=(W / 2, top - 14 - lh * (i + 0.5)),
@@ -1342,7 +1703,7 @@ class _CreditsCard(_Overlay):
                   text=_CREDITS_BY, maxwidth=W - 40, h_align='center',
                   v_align='center')
         exit_btn = self.button(
-            position=(W / 2 - 150, 14), size=(140, 40), label='Exit',
+            position=(W / 2 - 150, 14), size=(140, 40), label=_T('exit'),
             on_activate_call=self.close)
         self.button(
             position=(W / 2 + 10, 14), size=(140, 40), label='Discord',
@@ -1368,11 +1729,11 @@ class _EditDialog(_Overlay):
             (118, H - 118 - i * 54, W - 142, 38, 10, 'field')
             for i in range(3)])
         self.text('text', position=(W / 2, H - 35), size=(0, 0), scale=1.0,
-                  text='Edit server', h_align='center', v_align='center')
+                  text=_T('edit_server'), h_align='center', v_align='center')
         self._fields = []
         for i, (label, val, mc) in enumerate((
-                ('Name', name, 60), ('Address', addr, 100),
-                ('Port', str(port), 5))):
+                (_T('f_name'), name, 60), (_T('f_address'), addr, 100),
+                (_T('f_port'), str(port), 5))):
             y = H - 118 - i * 54
             self.text('light', position=(106, y + 19), size=(0, 0),
                       scale=0.7, text=label, h_align='right',
@@ -1386,7 +1747,7 @@ class _EditDialog(_Overlay):
                              label=babase.Lstr(resource='cancelText'),
                              on_activate_call=self.close)
         self._save = self.button(position=(W - 204, 14), size=(180, 40),
-                                 label='Save',
+                                 label=_T('save'),
                                  on_activate_call=self._on_save)
         bui.widget(edit=cancel, right_widget=self._save)
         bui.widget(edit=self._save, left_widget=cancel)
@@ -1405,7 +1766,7 @@ class _EditDialog(_Overlay):
             if not addr or port < 0 or port > 65535:
                 raise ValueError
         except Exception:
-            bui.screenmessage('Invalid address or port', color=(1, 0, 0))
+            bui.screenmessage(_T('bad_addr'), color=(1, 0, 0))
             bui.getsound('error').play()
             return
         hub._apply_edit(name or addr, addr, port)
@@ -1494,7 +1855,7 @@ class ServerHubWindow:
         bui.containerwidget(edit=self._root, cancel_button=self._cancel)
         self._title = bui.textwidget(
             parent=self._root, position=(w / 2, hy + 37), size=(0, 0),
-            scale=0.95, text='Servers', maxwidth=300, h_align='center',
+            scale=0.95, text=_T('hub_title'), maxwidth=300, h_align='center',
             v_align='center', color=pal['text'])
         self._subtitle = bui.textwidget(
             parent=self._root, position=(w / 2, hy + 15), size=(0, 0),
@@ -1502,12 +1863,12 @@ class ServerHubWindow:
             color=(0.85, 0.93, 1.0), maxwidth=300)
         self._tab_hist = bui.buttonwidget(
             parent=self._root, position=(18, ty), size=(100, 32),
-            label='History', button_type='square', autoselect=True,
+            label=_T('hub_history'), button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'],
             on_activate_call=bui.CallStrict(self._set_tab, 'history'))
         self._tab_fav = bui.buttonwidget(
             parent=self._root, position=(122, ty), size=(110, 32),
-            label='Favorites', button_type='square', autoselect=True,
+            label=_T('hub_favs'), button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'],
             on_activate_call=bui.CallStrict(self._set_tab, 'favorites'))
         self._sort_btn = bui.buttonwidget(
@@ -1519,11 +1880,11 @@ class ServerHubWindow:
             parent=self._root, position=(search_x + 8, ty),
             size=(w - 18 - search_x - 16, 32), editable=True, text='',
             maxwidth=w - 18 - search_x - 24, max_chars=40,
-            description='Search', h_align='left', v_align='center',
+            description=_T('hub_search_desc'), h_align='left', v_align='center',
             autoselect=True, shadow=0.3, flatness=1.0, color=(1, 1, 1))
         self._search_hint = bui.textwidget(
             parent=self._root, position=(search_x + 12, ty + 16),
-            size=(0, 0), text='search...', scale=0.7,
+            size=(0, 0), text=_T('hub_search'), scale=0.7,
             color=(0.8, 0.9, 1.0, 0.55), h_align='left', v_align='center')
 
         self._list_w = list_w - 12
@@ -1545,7 +1906,7 @@ class ServerHubWindow:
         y = list_y + list_h - 6 - join_h
         self._btn_join = bui.buttonwidget(
             parent=self._root, position=(bx, y), size=(bw, join_h),
-            label='JOIN', button_type='square', autoselect=True,
+            label=_T('hub_join'), button_type='square', autoselect=True,
             color=_join_color(self._color), textcolor=(1, 1, 1),
             text_scale=1.05, on_activate_call=self._join_selected)
 
@@ -1557,11 +1918,11 @@ class ServerHubWindow:
                 label=label, button_type='square', autoselect=True,
                 color=pal['accent'], textcolor=pal['text'], text_scale=0.85,
                 on_activate_call=call, **kw)
-        self._btn_fav = side_btn('Favorite', self._toggle_fav)
-        self._btn_edit = side_btn('Edit name/ip/port', self._edit_selected)
-        self._btn_copy = side_btn('Copy IP:Port', self._copy_selected)
-        self._btn_ping = side_btn('Ping all', self._ping_all)
-        self._btn_del = side_btn('Delete', self._delete_selected)
+        self._btn_fav = side_btn(_T('hub_fav'), self._toggle_fav)
+        self._btn_edit = side_btn(_T('hub_edit'), self._edit_selected)
+        self._btn_copy = side_btn(_T('menu_copyip'), self._copy_selected)
+        self._btn_ping = side_btn(_T('hub_ping_all'), self._ping_all)
+        self._btn_del = side_btn(_T('hub_delete'), self._delete_selected)
         bui.buttonwidget(edit=self._btn_del, color=_danger_color(self._color))
         self._info = bui.textwidget(
             parent=self._root, position=(w / 2, P + info_h / 2), size=(0, 0),
@@ -1739,9 +2100,9 @@ class ServerHubWindow:
         it = self._item(self._selected)
         try:
             bui.buttonwidget(edit=self._btn_fav,
-                             label='Unfavorite' if (it and it['fav']) else 'Favorite')
+                             label=_T('hub_unfav') if (it and it['fav']) else _T('hub_fav'))
             bui.buttonwidget(edit=self._sort_btn,
-                             label='Sort: ' + _HUB_SORT_NAMES[self._sort])
+                             label=_T('hub_sort', s=_T('sort_' + self._sort)))
             if it:
                 ptxt, _pcol = _ping_text(it['pkey'])
                 info = f"{it['name']}  -  {it['addr']}:{it['port']}"
@@ -1798,7 +2159,7 @@ class ServerHubWindow:
             if self._tick_n % 8 == 0:
                 q = (bui.textwidget(query=self._search) or '').strip()
                 bui.textwidget(edit=self._search_hint,
-                               text='' if q else 'search...')
+                               text='' if q else _T('hub_search'))
                 if q != self._filter:
                     self._filter = q
                     self._rebuild_list()
@@ -1808,7 +2169,7 @@ class ServerHubWindow:
             pass
 
     def _no_selection(self) -> None:
-        bui.screenmessage('Select a server first', color=(1, 1, 0))
+        bui.screenmessage(_T('select_server'), color=(1, 1, 0))
         bui.getsound('error').play()
 
     def _set_tab(self, tab: str) -> None:
@@ -1833,7 +2194,7 @@ class ServerHubWindow:
         if it is None:
             return self._no_selection()
         bui.getsound('swish').play()
-        bui.screenmessage(f"Joining {it['name']} ...", color=(0.5, 1, 0.7))
+        bui.screenmessage(_T('joining', n=it['name']), color=(0.5, 1, 0.7))
         join_server(it['addr'], it['port'])
         self.close()
 
@@ -1850,12 +2211,12 @@ class ServerHubWindow:
                 _saved_servers().pop(k, None)
                 babase.app.config.commit()
             bui.getsound('shieldDown').play()
-            bui.screenmessage(f"Removed from favorites: {it['name']}", color=(1, 0.8, 0.3))
+            bui.screenmessage(_T('fav_removed', n=it['name']), color=(1, 0.8, 0.3))
         else:
             status, old = favorites_save(it['addr'], it['port'], it['name'])
             bui.getsound('gunCocking').play()
             self._fx.burst(self._side[0] + self._side[2] / 2, self._side[1] + self._side[3] / 2)
-            bui.screenmessage(f"Saved to favorites: {it['name']}", color=(0, 1, 0))
+            bui.screenmessage(_T('fav_saved', n=it['name']), color=(0, 1, 0))
         self._rebuild_list()
 
     def _copy_selected(self) -> None:
@@ -1942,14 +2303,14 @@ class _PlayerCard:
                 profs.append(nm)
         rows: List[Tuple[str, str]] = []
         if acc:
-            rows.append(('ACCOUNT NAME', acc))
-        rows += [('PROFILE NAME', p) for p in profs]
+            rows.append((_T('pc_account'), acc))
+        rows += [(_T('pc_profile'), p) for p in profs]
         if cid is not None:
-            rows.append(('CLIENT ID', str(cid)))
+            rows.append((_T('pc_client'), str(cid)))
         self._account_key = acc
         self._saved_nick = _fr_get_nick(acc) if acc else ''
-        rows.append(('NICKNAME', '#' + self._saved_nick if self._saved_nick else 'Not set'))
-        title = profs[0] if profs else (acc or 'Player')
+        rows.append((_T('pc_nick'), '#' + self._saved_nick if self._saved_nick else _T('pc_notset')))
+        title = profs[0] if profs else (acc or _T('pc_player'))
         self._popup_title = title
         W = 380
         H = 70 + len(rows) * 42 + 58
@@ -1982,10 +2343,10 @@ class _PlayerCard:
             parent=root, position=(W / 2 + 14, H - 30), size=(0, 0),
             scale=0.9, text=bui.Lstr(value=title), maxwidth=W - 130,
             h_align='center', v_align='center', color=pal['text'])
-        sub = 'host' if is_host else (f'client {cid}' if cid is not None else '')
+        sub = _T('pc_host') if is_host else (_T('pc_client_n', c=cid) if cid is not None else '')
         bui.textwidget(
             parent=root, position=(W / 2 + 14, H - 49), size=(0, 0),
-            scale=0.45, text=f'tap Add to put a name in your message box   '
+            scale=0.45, text=_T('pc_hint') + f'   '
             f'{("(" + sub + ")") if sub else ""}', maxwidth=W - 130,
             h_align='center', v_align='center', color=(0.85, 0.93, 1.0))
         self._labels: List[bui.Widget] = []
@@ -1998,47 +2359,47 @@ class _PlayerCard:
                 parent=root, position=(22, yy + 13), size=(0, 0), scale=0.8,
                 text=bui.Lstr(value=val), h_align='left', v_align='center',
                 maxwidth=200, color=(1, 1, 1))
-            if label == 'NICKNAME':
+            if label == _T('pc_nick'):
                 if self._saved_nick:
                     change = bui.buttonwidget(
                         parent=root, position=(W - 12 - 8 - 58 * 2 - 6, yy + 4),
-                        size=(56, 30), label='Change', button_type='square',
+                        size=(56, 30), label=_T('change'), button_type='square',
                         autoselect=True, color=pal['accent'], textcolor=pal['text'],
                         text_scale=0.78, on_activate_call=self._edit_nick)
                     remove = bui.buttonwidget(
                         parent=root, position=(W - 12 - 8 - 58, yy + 4),
-                        size=(56, 30), label='Remove', button_type='square',
+                        size=(56, 30), label=_T('remove'), button_type='square',
                         autoselect=True, color=pal['accent'], textcolor=pal['text'],
                         text_scale=0.78, on_activate_call=self._remove_nick)
                     self._btns += [change, remove]
                 else:
                     add_nick = bui.buttonwidget(
                         parent=root, position=(W - 12 - 8 - 116, yy + 4),
-                        size=(116, 30), label='Add Nick', button_type='square',
+                        size=(116, 30), label=_T('pc_addnick'), button_type='square',
                         autoselect=True, color=pal['accent'], textcolor=pal['text'],
                         text_scale=0.85, on_activate_call=self._edit_nick)
                     self._btns.append(add_nick)
             else:
                 add = bui.buttonwidget(
                     parent=root, position=(W - 12 - 8 - 58 * 2 - 6, yy + 4),
-                    size=(56, 30), label='Add', button_type='square',
+                    size=(56, 30), label=_T('add'), button_type='square',
                     autoselect=True, color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
                     on_activate_call=bui.CallStrict(self._add, val))
                 cp = bui.buttonwidget(
                     parent=root, position=(W - 12 - 8 - 58, yy + 4),
-                    size=(56, 30), label='Copy', button_type='square',
+                    size=(56, 30), label=_T('copy'), button_type='square',
                     autoselect=True, color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
                     on_activate_call=bui.CallStrict(self._copy, val))
                 self._btns += [add, cp]
         self._actions = bui.buttonwidget(
             parent=root, position=(20, 10), size=(160, 38),
-            label='Kick / admin ...', button_type='square', autoselect=True,
+            label=_T('pc_kick'), button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=bui.CallStrict(
                 self._open_actions, cid, is_host, title))
         done = bui.buttonwidget(
             parent=root, position=(W - 180, 10), size=(160, 38),
-            label='Close', button_type='square', autoselect=True,
+            label=_T('close'), button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9, on_activate_call=self.close)
         self._btns += [self._actions, done]
         self._timer: Any = bui.AppTimer(
@@ -2047,7 +2408,7 @@ class _PlayerCard:
     def _edit_nick(self) -> None:
         acc = self._account_key
         if not acc:
-            bui.screenmessage('Could not identify player',
+            bui.screenmessage(_T('pc_noid'),
                               color=(1.0, 0.4, 0.4))
             return
 
@@ -2060,7 +2421,7 @@ class _PlayerCard:
             if not nick:
                 return
             _fr_set_nick(acc, nick)
-            bui.screenmessage('Nickname set: #' + nick,
+            bui.screenmessage(_T('pc_nickset', n=nick),
                               color=(0.4, 1.0, 0.5))
             self.close()
 
@@ -2074,7 +2435,7 @@ class _PlayerCard:
         if not acc:
             return
         _fr_set_nick(acc, '')
-        bui.screenmessage('Nickname removed', color=(0.8, 0.8, 0.8))
+        bui.screenmessage(_T('pc_nickrm'), color=(0.8, 0.8, 0.8))
         self.close()
 
     def _paint(self, pal) -> None:
@@ -2115,7 +2476,7 @@ class _PlayerCard:
         except Exception:
             pass
         bui.getsound('gunCocking').play()
-        bui.screenmessage(f'Added to message: {value}', color=(0, 1, 0))
+        bui.screenmessage(_T('pc_added', v=value), color=(0, 1, 0))
         self.close()
 
     def _copy(self, value: str) -> None:
@@ -2193,7 +2554,7 @@ class _TransSettingsWindow(bui.Window):
         self._title_txt = bui.textwidget(
             parent=root, position=(PAD + 10, H - HDR_H + 8),
             size=(W - 70, HDR_H - 16),
-            text='Translation Settings',
+            text=_T('ts_title'),
             scale=0.78, color=pal['text'],
             h_align='left', v_align='center')
 
@@ -2202,19 +2563,19 @@ class _TransSettingsWindow(bui.Window):
         lbl_y = row0_y + ROW_H + 4
         self._from_lbl = bui.textwidget(
             parent=root, position=(mid - BTN_W - 10, lbl_y),
-            size=(BTN_W, 14), text='FROM',
+            size=(BTN_W, 14), text=_T('ts_from'),
             scale=0.50, color=pal['accent'],
             h_align='center', v_align='center')
         self._to_lbl = bui.textwidget(
             parent=root, position=(mid + 10, lbl_y),
-            size=(BTN_W, 14), text='TO',
+            size=(BTN_W, 14), text=_T('ts_to'),
             scale=0.50, color=pal['accent'],
             h_align='center', v_align='center')
 
         # ── Hint at bottom ────────────────────────────────────────────────────
         self._hint_txt = bui.textwidget(
             parent=root, position=(0, 4), size=(W, HINT_H - 4),
-            text='Single tap = translate  •  Double tap = settings',
+            text=_T('ts_hint'),
             scale=0.43, color=tuple(c * 0.55 for c in pal['text']),
             h_align='center', v_align='center')
 
@@ -2314,10 +2675,10 @@ class _TransSettingsWindow(bui.Window):
 
             _dropdown(mid + 10, btn_y, _tgt_all, cfg_tgt, def_tgt)
 
-        _build_row(row0_y, 'Others', 'usersButton',
+        _build_row(row0_y, _T('ts_others'), 'usersButton',
                    _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O,
                    'Auto Detect', 'English')
-        _build_row(row1_y, 'You', 'cuteSpaz',
+        _build_row(row1_y, _T('ts_you'), 'cuteSpaz',
                    _CFG_TRANS_SRC_Y, _CFG_TRANS_TGT_Y,
                    'Auto Detect', 'English')
 
@@ -2517,12 +2878,13 @@ class BetterPartyWindow(bui.Window):
             text='', maxwidth=300, h_align='center', v_align='center',
             color=(0.85, 0.93, 1.0))
         self._menu_btn = bui.buttonwidget(
-            parent=root, position=(menu_x, hy + 7), size=(40, 40), label='...',
+            parent=root, position=(menu_x, hy + 7), size=(40, 40), label='',
+            icon=bui.gettexture('settingsIcon'), iconscale=0.9,
             button_type='square', autoselect=True, color=pal['accent'], textcolor=pal['text'],
             on_activate_call=self._on_menu_press)
         self._style_btn = bui.buttonwidget(
             parent=root, position=(style_x, hy + 9), size=(64, 36),
-            label='Style', button_type='square', autoselect=True,
+            label=_T('style'), button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=self._on_style_press)
 
@@ -2621,7 +2983,7 @@ class BetterPartyWindow(bui.Window):
             left_border=_row_left(self._ros_sx, 0.62), margin=0)
         self._empty_ros = bui.textwidget(
             parent=root, position=(ros_x + self.ROSTER_W / 2, cy0 + ch / 2 - 10),
-            size=(0, 0), scale=0.6, text='nobody here yet',
+            size=(0, 0), scale=0.6, text=_T('nobody'),
             h_align='center', v_align='center', color=(1, 1, 1, 0.45),
             maxwidth=self.ROSTER_W - 20)
 
@@ -2634,7 +2996,7 @@ class BetterPartyWindow(bui.Window):
 
         self._quick_btn = bui.buttonwidget(
             parent=root, position=(qx, P + 7), size=(quick_w, 36),
-            label='Quick', button_type='square', autoselect=True,
+            label=_T('quick'), button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=lambda: self._open_list('quick'))
 
@@ -2797,7 +3159,7 @@ class BetterPartyWindow(bui.Window):
             sender = msg.split(':', 1)[0].strip() if ':' in msg else ''
 
             choices = ['reply', 'translate', 'save', 'copy']
-            display = ['↩ Reply', 'Translate', '☆ Save', 'Copy']
+            display = [_T('mm_reply'), _T('mm_translate'), _T('mm_save'), _T('mm_copy')]
 
             # Store for _msg_menu_choice callback
             self._menu_msg = msg
@@ -2870,8 +3232,7 @@ class BetterPartyWindow(bui.Window):
             def _on_result(translated, err):
                 if not translated:
                     bui.screenmessage(
-                        'Translate: network error' if err == 'net'
-                        else 'Translate: failed to parse response',
+                        _T('tr_net') if err == 'net' else _T('tr_parse'),
                         color=(1, 0.5, 0.3))
                     return
                 try:
@@ -2883,7 +3244,7 @@ class BetterPartyWindow(bui.Window):
                     _print_exception('BetterParty: translate update error')
 
             _translate_async(content, tgt_code, _on_result, src_code)
-            bui.screenmessage('Translating…', color=(0.7, 0.9, 1.0))
+            bui.screenmessage(_T('tr_working'), color=(0.7, 0.9, 1.0))
         except Exception:
             _print_exception('BetterParty: _do_translate_msg error')
 
@@ -2894,7 +3255,7 @@ class BetterPartyWindow(bui.Window):
         try:
             text = (bui.textwidget(query=self._text_field) or '').strip()
             if not text:
-                bui.screenmessage('Nothing to translate', color=(1, 1, 0))
+                bui.screenmessage(_T('tr_nothing'), color=(1, 1, 0))
                 return
             cfg = babase.app.config
             src_name = cfg.get(_CFG_TRANS_SRC_Y, 'Auto Detect')
@@ -2907,8 +3268,7 @@ class BetterPartyWindow(bui.Window):
             def _on_result(translated, err):
                 if not translated:
                     bui.screenmessage(
-                        'Translate: network error' if err == 'net'
-                        else 'Translate: failed to parse response',
+                        _T('tr_net') if err == 'net' else _T('tr_parse'),
                         color=(1, 0.5, 0.3))
                     return
                 try:
@@ -2918,7 +3278,7 @@ class BetterPartyWindow(bui.Window):
                     pass
 
             _translate_async(text, tgt_code, _on_result, src_code)
-            bui.screenmessage('Translating…', color=(0.7, 0.9, 1.0))
+            bui.screenmessage(_T('tr_working'), color=(0.7, 0.9, 1.0))
         except Exception:
             _print_exception('BetterParty: _translate_field error')
 
@@ -2966,7 +3326,7 @@ class BetterPartyWindow(bui.Window):
                 saved = saved[-_MAX_SAVED_MSGS:]
             cfg[_CFG_SAVED_MSGS] = saved
             cfg.commit()
-            bui.screenmessage('Message saved ☆', color=(1.0, 0.9, 0.3))
+            bui.screenmessage(_T('msg_saved'), color=(1.0, 0.9, 0.3))
             bui.getsound('ding').play()
         except Exception:
             _print_exception('BetterParty: _save_msg error')
@@ -2996,7 +3356,7 @@ class BetterPartyWindow(bui.Window):
 
             bui.textwidget(
                 parent=pop, position=(pw / 2, ph - 20), size=(0, 0),
-                text='Saved Messages', scale=0.75, h_align='center',
+                text=_T('saved_title'), scale=0.75, h_align='center',
                 v_align='center', color=(0.9, 0.95, 1.0))
 
             bui.buttonwidget(
@@ -3008,7 +3368,7 @@ class BetterPartyWindow(bui.Window):
             if not saved:
                 bui.textwidget(
                     parent=pop, position=(pw / 2, ph / 2), size=(0, 0),
-                    text='No saved messages yet', scale=0.6,
+                    text=_T('saved_none'), scale=0.6,
                     h_align='center', v_align='center',
                     color=(0.6, 0.6, 0.7))
                 bui.containerwidget(edit=pop,
@@ -3083,7 +3443,7 @@ class BetterPartyWindow(bui.Window):
     def _recall(self, older: bool) -> None:
         msgs = bs.get_chat_messages()
         if not msgs:
-            bui.screenmessage('Empty chat', color=(1, 1, 0))
+            bui.screenmessage(_T('chat_empty'), color=(1, 1, 0))
             bui.getsound('block').play()
             self._recall_i = None
             return
@@ -3141,14 +3501,14 @@ class BetterPartyWindow(bui.Window):
     def _share_ping(self) -> None:
         ms = _L.ping_ms
         if ms is None:
-            bui.screenmessage('No ping yet', color=(1, 1, 0))
+            bui.screenmessage(_T('no_ping'), color=(1, 1, 0))
             bui.getsound('error').play()
             return
         bs.chatmessage(f'PING >>> ({round(ms)} ms)')
 
     def _share_ip(self) -> None:
         if not _L.connected:
-            bui.screenmessage('Join a server first', color=(1, 1, 0))
+            bui.screenmessage(_T('join_first'), color=(1, 1, 0))
             bui.getsound('error').play()
             return
         bs.chatmessage(f'IP {_L.addr} PORT {_L.port}')
@@ -3161,7 +3521,7 @@ class BetterPartyWindow(bui.Window):
 
     def _save_server(self) -> None:
         if not _L.connected or not _L.addr:
-            bui.screenmessage('Join a server first', color=(1, 1, 0))
+            bui.screenmessage(_T('join_first'), color=(1, 1, 0))
             bui.getsound('error').play()
             return
         name = _L.name or _L.addr
@@ -3181,15 +3541,15 @@ class BetterPartyWindow(bui.Window):
             pass
         if status == 'added':
             bui.getsound('gunCocking').play()
-            bui.screenmessage(f'Saved: {name}  ({_L.addr}:{_L.port})',
+            bui.screenmessage(_T('fav_added2', n=name, a=f'{_L.addr}:{_L.port}'),
                               color=(0, 1, 0))
         elif status == 'renamed':
             bui.getsound('ding').play()
-            bui.screenmessage(f'Renamed favorite: {old} -> {name}',
+            bui.screenmessage(_T('fav_renamed', o=old, n=name),
                               color=(0.4, 0.9, 1))
         else:
             bui.getsound('click01').play()
-            bui.screenmessage(f'Already in favorites: {name}',
+            bui.screenmessage(_T('fav_exists', n=name),
                               color=(1, 1, 0.4))
 
     def _geo_center(self, i: int):
@@ -3238,8 +3598,8 @@ class BetterPartyWindow(bui.Window):
             _print_exception('popup choice failed')
 
     def _on_menu_press(self) -> None:
-        choices, display = _options_items()
-        self._popup('menu', self._menu_btn, choices, display, 'alerts')
+        bui.getsound('swish').play()
+        _OptionsMenu(self)
 
     def _menu_choice(self, choice: str) -> None:
         _options_choice(choice, self)
@@ -3276,12 +3636,12 @@ class BetterPartyWindow(bui.Window):
         choices, disp = [], []
         if host_session or (info is not None and info.build_number >= 14248):
             choices.append('kick')
-            disp.append('Kick' if host_session else 'Kick vote')
+            disp.append(_T('mb_kick') if host_session else _T('mb_kickvote'))
         for cmd in ('kick', 'ban', 'ipban', 'mute', 'kill'):
             choices.append('c_' + cmd)
-            disp.append(f'Chat: /{cmd}')
+            disp.append(_T('mb_chatcmd', c=cmd))
         choices.append('copy')
-        disp.append('Copy name')
+        disp.append(_T('mb_copyname'))
         # Nickname controls.
         try:
             existing = _fr_get_nick(self._popup_acc) if self._popup_acc else ''
@@ -3289,10 +3649,10 @@ class BetterPartyWindow(bui.Window):
             existing = ''
         if existing:
             choices.extend(('nick_current', 'nick_change', 'nick_remove'))
-            disp.extend((f'Nick: #{existing}', 'Change', 'Remove'))
+            disp.extend((_T('mb_nick', n=existing), _T('change'), _T('remove')))
         else:
             choices.append('add_nick')
-            disp.append('Add Nick')
+            disp.append(_T('pc_addnick'))
         self._popup('member', widget, choices, disp, choices[0])
 
     def _member_choice(self, choice: str) -> None:
@@ -3318,12 +3678,12 @@ class BetterPartyWindow(bui.Window):
         elif choice in ('add_nick', 'nick_change', 'nick_remove'):
             acc = getattr(self, '_popup_acc', '')
             if not acc:
-                bui.screenmessage('Could not identify player',
+                bui.screenmessage(_T('pc_noid'),
                                   color=(1, 0.4, 0.4))
                 return
             if choice == 'nick_remove':
                 _fr_set_nick(acc, '')
-                bui.screenmessage('Nickname removed',
+                bui.screenmessage(_T('pc_nickrm'),
                                   color=(0.8, 0.8, 0.8))
                 try:
                     self._rebuild_roster()
@@ -3340,11 +3700,11 @@ class BetterPartyWindow(bui.Window):
                 _fr_set_nick(acc, nick)
                 if nick:
                     bui.screenmessage(
-                        f'Nickname set: #{nick}',
+                        _T('pc_nickset', n=nick),
                         color=(0.4, 1.0, 0.5))
                 else:
                     bui.screenmessage(
-                        'Nickname removed',
+                        _T('pc_nickrm'),
                         color=(0.8, 0.8, 0.8))
                 try:
                     party_ref._rebuild_roster()
@@ -3419,7 +3779,7 @@ class BetterPartyWindow(bui.Window):
         if choice == 'add':
             text = (bui.textwidget(query=self._text_field) or '').strip()
             if not text:
-                bui.screenmessage('Type something in the box first',
+                bui.screenmessage(_T('type_first'),
                                   color=(1, 1, 0))
                 bui.getsound('error').play()
                 return
@@ -3428,7 +3788,7 @@ class BetterPartyWindow(bui.Window):
                 babase.app.config[key] = items
                 babase.app.config.commit()
             bui.getsound('gunCocking').play()
-            bui.screenmessage(f'Added: {text}', color=(0, 1, 0))
+            bui.screenmessage(_T('list_added', t=text), color=(0, 1, 0))
         elif choice == 'remove':
             if not items:
                 return
@@ -3452,19 +3812,19 @@ class BetterPartyWindow(bui.Window):
         babase.app.config[key] = items
         babase.app.config.commit()
         bui.getsound('shieldDown').play()
-        bui.screenmessage(f'Removed: {gone}', color=(1, 0.8, 0.3))
+        bui.screenmessage(_T('list_removed', t=gone), color=(1, 0.8, 0.3))
 
     def _on_style_press(self) -> None:
         sp = self._speed
-        sname = (_SPEED_NAMES[_SPEED_VALUES.index(sp)]
-                 if sp in _SPEED_VALUES else 'Normal')
+        sname = _T('sp_%d' % (_SPEED_VALUES.index(sp)
+                              if sp in _SPEED_VALUES else 1))
         self._popup(
             'style', self._style_btn,
             ['themes', 'custom', 'random', 'auto', 'fx', 'speed'],
-            [f'Themes  ({self._theme_name})', 'Custom colors', 'Random theme',
-             f"Auto theme: {'On' if self._auto else 'Off'}",
-             f'Effects: {_FX_LEVEL_NAMES[self._fx_level]}',
-             f'Speed: {sname}'], 'themes')
+            [_T('st_themes', n=self._theme_name), _T('st_custom'), _T('st_random'),
+             _T('st_auto', s=_T('on' if self._auto else 'off')),
+             _T('st_fx', s=_T('fx_%d' % self._fx_level)),
+             _T('st_speed', s=sname)], 'themes')
 
     def _style_choice(self, choice: str) -> None:
         cfg = babase.app.config
@@ -3488,14 +3848,14 @@ class BetterPartyWindow(bui.Window):
             self._auto_t = time.time()
             cfg[_CFG_AUTO] = self._auto
             cfg.commit()
-            bui.screenmessage(f"Auto theme: {'On' if self._auto else 'Off'}",
+            bui.screenmessage(_T('st_auto', s=_T('on' if self._auto else 'off')),
                               color=(0.8, 0.9, 1))
         elif choice == 'fx':
             self._fx_level = (self._fx_level + 1) % 3
             cfg[_CFG_FX] = self._fx_level
             cfg.commit()
             self._fx.set_level(self._fx_level)
-            bui.screenmessage(f'Effects: {_FX_LEVEL_NAMES[self._fx_level]}',
+            bui.screenmessage(_T('st_fx', s=_T('fx_%d' % self._fx_level)),
                               color=(0.8, 0.9, 1))
         elif choice == 'speed':
             i = ((_SPEED_VALUES.index(self._speed) + 1) % 3
@@ -3503,7 +3863,7 @@ class BetterPartyWindow(bui.Window):
             self._speed = _SPEED_VALUES[i]
             cfg[_CFG_SPEED] = self._speed
             cfg.commit()
-            bui.screenmessage(f'Animation speed: {_SPEED_NAMES[i]}',
+            bui.screenmessage(_T('st_anim', s=_T('sp_%d' % i)),
                               color=(0.8, 0.9, 1))
 
     def _apply_theme(self, name: str, quiet: bool = False) -> None:
@@ -3521,7 +3881,7 @@ class BetterPartyWindow(bui.Window):
         if not quiet:
             self._fx.burst()
             bui.getsound('ding').play()
-            bui.screenmessage(f'Theme: {name}', color=_accent(self._color))
+            bui.screenmessage(_T('st_theme_msg', n=name), color=_accent(self._color))
 
     def _on_color_picker_press(self) -> None:
         self._pending_wave_pick = 'wave1'
@@ -3626,16 +3986,15 @@ class BetterPartyWindow(bui.Window):
             else:
                 self._toast = None
                 if connected and _L.session_start:
-                    sub = (f'online {_fmt_dur(now - _L.session_start)}   |   '
-                           f'{n_players} players')
+                    sub = _T('sub_online', t=_fmt_dur(now - _L.session_start), n=n_players)
                     if ms is not None:
                         sub += f'   |   {int(ms)} ms'
                 elif connected:
-                    sub = 'connecting...'
+                    sub = _T('sub_connecting')
                 elif bs.get_foreground_host_session() is not None:
-                    sub = f'hosting   |   {n_players} players'
+                    sub = _T('sub_hosting', n=n_players)
                 else:
-                    sub = 'not connected'
+                    sub = _T('sub_offline')
                 bui.textwidget(edit=self._sub, text=sub,
                                color=(0.85, 0.93, 1.0))
             bui.textwidget(
@@ -4257,7 +4616,7 @@ def _fr_notify_inbox() -> None:
         except Exception:
             pass
         if in_game:
-            bui.screenmessage('New message, check inbox.',
+            bui.screenmessage(_T('up_newmsg'),
                               color=(0.3, 0.8, 1.0))
             try:
                 bui.getsound('ding').play()
@@ -4317,7 +4676,7 @@ def _show_update_popup(msg: dict) -> None:
         bui.textwidget(parent=win,
                        position=(56, H - 42),
                        size=(W - 70, 36),
-                       text='EPW Update Available',
+                       text=_T('up_title'),
                        scale=0.78, color=C_GREEN,
                        h_align='left', v_align='center')
 
@@ -4333,7 +4692,7 @@ def _show_update_popup(msg: dict) -> None:
         bui.textwidget(parent=win,
                        position=(0, H - 90),
                        size=(W, 30),
-                       text=f'New version {version}, released — download it now',
+                       text=_T('up_new', v=version),
                        scale=0.70, color=C_WHITE,
                        h_align='center', v_align='center')
 
@@ -4341,7 +4700,7 @@ def _show_update_popup(msg: dict) -> None:
         bui.textwidget(parent=win,
                        position=(0, H - 118),
                        size=(W, 24),
-                       text='The update is ready. Tap download to apply it now.',
+                       text=_T('up_ready'),
                        scale=0.56, color=C_DIM,
                        h_align='center', v_align='center')
 
@@ -4352,7 +4711,7 @@ def _show_update_popup(msg: dict) -> None:
             """Download (already on disk at file_path) and hot-reload."""
             try:
                 _close()
-                bui.screenmessage('Applying update…', color=(0.5, 1.0, 0.7))
+                bui.screenmessage(_T('up_applying'), color=(0.5, 1.0, 0.7))
                 # Remove update msg from inbox
                 try:
                     _FR.inbox[:] = [x for x in _FR.inbox
@@ -4370,7 +4729,7 @@ def _show_update_popup(msg: dict) -> None:
                     _hot_reload()
             except Exception:
                 _print_exception('BetterParty: update download failed')
-                bui.screenmessage('Update failed — please restart',
+                bui.screenmessage(_T('up_failed'),
                                   color=(1, 0.5, 0.3))
 
         def _open_inbox_instead():
@@ -4381,7 +4740,7 @@ def _show_update_popup(msg: dict) -> None:
         bui.buttonwidget(parent=win,
                          position=(W // 2 - 100, 24),
                          size=(200, 50),
-                         label='⬇  Download & Apply',
+                         label=_T('up_btn'),
                          button_type='square', autoselect=True,
                          color=(0.15, 0.55, 0.30),
                          textcolor=C_WHITE,
@@ -4391,7 +4750,7 @@ def _show_update_popup(msg: dict) -> None:
         bui.textwidget(parent=win,
                        position=(0, 10),
                        size=(W, 16),
-                       text='Or open inbox to see all messages',
+                       text=_T('up_inbox'),
                        scale=0.46, color=C_DIM,
                        h_align='center', v_align='center',
                        click_activate=True,
@@ -4637,7 +4996,7 @@ def _fr_post_update_to_inbox(version: str, download_url: str) -> None:
         except Exception:
             pass
         _fr_update_mainmenu_badge()
-        bui.screenmessage(f'EPW {version} available — check inbox!',
+        bui.screenmessage(_T('up_avail', v=version),
                           color=(0.3, 1.0, 0.6))
         bui.getsound('ding').play()
     except Exception:
