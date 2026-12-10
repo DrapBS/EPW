@@ -54,8 +54,9 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.7 > 3.8 (Menus: Invite-style flat buttons; 'Translate settings' label)
 # Updated: 3.6 > 3.7 (Fix: options menu empty — no spacerwidget in bauiv1)
 # Updated: 3.5 > 3.6 (i18n ar/en/es/fr + language picker, styled settings menu, gear icon button)
+# Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-__version__ = 'v3.9'
+__version__ = 'v3.10'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2338,7 +2339,9 @@ class _OptionsMenu(_Overlay):
             position=(18, H - 54), size=(34, 34),
             label=_special_char(bui.SpecialChar.CLOSE),
             on_activate_call=self.close)
-        bui.containerwidget(edit=self._root, cancel_button=close)
+        bui.containerwidget(
+            edit=self._root, on_cancel_call=bui.WeakCallStrict(self.close),
+            selected_child=close)
         scroll = bui.scrollwidget(
             parent=self._root, position=(16, 15), size=(W - 32, view_h),
             border_opacity=0.0, color=self._pal['accent'])
@@ -2386,7 +2389,9 @@ class _LangPicker(_Overlay):
             position=(18, H - 54), size=(34, 34),
             label=_special_char(bui.SpecialChar.CLOSE),
             on_activate_call=self.close)
-        bui.containerwidget(edit=self._root, cancel_button=close)
+        bui.containerwidget(
+            edit=self._root, on_cancel_call=bui.WeakCallStrict(self.close),
+            selected_child=close)
         cur = _cur_lang()
         self._fx_items: List[Tuple[Any, Any]] = []
         self._fx_cur: List[bool] = []
