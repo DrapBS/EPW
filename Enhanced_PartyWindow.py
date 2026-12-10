@@ -54,9 +54,10 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.7 > 3.8 (Menus: Invite-style flat buttons; 'Translate settings' label)
 # Updated: 3.6 > 3.7 (Fix: options menu empty — no spacerwidget in bauiv1)
 # Updated: 3.5 > 3.6 (i18n ar/en/es/fr + language picker, styled settings menu, gear icon button)
+# Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-__version__ = 'v3.10'
+__version__ = 'v3.11'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -1729,17 +1730,15 @@ class _EPWPopupMenuWindow(PopupWindow):
                 if popup is not None:
                     popup._activate_choice(c)
 
-            btn = _make_surface_button(
-                self._columnwidget, None,
-                (self._width - 42.0, 30.0),
-                label=label,
-                color=(0.25, 0.62, 0.38) if selected
-                      else _palette(_UI_COLOR[0])['accent'],
-                textcolor=(0.94, 1.0, 0.94) if selected
-                          else (0.96, 0.95, 0.94),
-                text_scale=0.68,
-                maxwidth=self._width - 62.0,
-                on_activate_call=_activate_choice)
+            _rw = self._width - 42.0
+            btn = bui.containerwidget(
+                parent=self._columnwidget, size=(_rw, 34.0),
+                background=False)
+            _fx_button(
+                btn, 0.0, 2.0, _rw, 30.0, label,
+                (0.1, 0.68, 0.3) if selected
+                else _palette(_UI_COLOR[0])['accent'],
+                _activate_choice, scale=0.68)
             self._choice_widgets[choice] = btn
             buttons.append(btn)
 
@@ -5217,6 +5216,33 @@ _FR_UPDATE_REPO = ('https://raw.githubusercontent.com/DrapBS/EPW/main/'
                    'Enhanced_PartyWindow.py')
 
 
+def _fr_install_diag() -> None:
+    """Print (once per distinct failure) why the friends sync is failing."""
+    try:
+        fr = globals().get('_FR')
+        if fr is None or getattr(fr, '_diag_done', False):
+            return
+        fr._diag_done = True
+        orig = fr._on_poll_fail
+        seen: set = set()
+
+        def _wrapped(res: dict) -> None:
+            try:
+                sig = (res.get('status'), res.get('http'), res.get('err'))
+                if sig not in seen:
+                    seen.add(sig)
+                    print('[EPW friends] sync failed: status=%r http=%r '
+                          'err=%r data=%s' % (
+                              res.get('status'), res.get('http'),
+                              res.get('err'), str(res.get('data'))[:160]))
+            except Exception:
+                pass
+            orig(res)
+        fr._on_poll_fail = _wrapped
+    except Exception:
+        pass
+
+
 def _fr_open_inbox() -> None:  # type: ignore[no-redef]
     """Open the inbox directly — no in-game block.
 
@@ -5731,6 +5757,7 @@ class BetterPartyPlugin(babase.Plugin):
         _install_party_window_override()
         _fr_install_mainmenu_button()
         _fr_start()
+        _fr_install_diag()
         try:
             # Start file-watcher before triggering the updater so we catch
             # the new file being written without needing a restart.
