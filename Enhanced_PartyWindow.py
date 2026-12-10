@@ -22,7 +22,7 @@ import bauiv1 as bui
 import bauiv1lib.party as bui_party
 from bauiv1lib.colorpicker import ColorPickerExact
 from bauiv1lib.confirm import ConfirmWindow
-from bauiv1lib.popup import PopupMenuWindow
+from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 
 # Updated: 1.8 > 1.9 (Nickname controls added to player info popup)
 # Updated: 1.9 > 2.0 (1.8.x compat: SpecialChar.value, get_string_width fix)
@@ -33,6 +33,18 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 2.4 > 2.5 (Fix _pal AttributeError in settings; SSL unverified fallback; remove all border=2)
 # Updated: 2.5 > 2.6 (Trans: 3-method fallback + HTTP MyMemory; settings UI: Freaku layout)
 # Updated: 2.6 > 2.7 (Settings: pixel-perfect Freaku coords via +OX/OY shift)
+# Updated: 2.7 > 2.8 (Settings: clean original UI; inbox guard in-game; update→inbox notification)
+# Updated: 2.8 > 2.9 (Texture Theme: custom Texture Name input)
+# Updated: 2.10.0 > 2.10.1 (Remove remaining canonical-module assumptions; install PartyWindow patch on import and app start)
+# Updated: 2.10.1 > 2.10.2 (Fix surface-widget cancel/start assignments; prevent updater replacing the customized build)
+# Updated: 2.9 > 2.9.2 (Texture dialog: native, palette-matched action buttons)
+# Updated: 2.9.2 > 2.9.3 (Native BombSquad buttons; texture isolated from modal)
+# Updated: 2.9.3 > 2.9.4 (Remove black native button faces from texture dialog)
+# Updated: 2.10.2 > 2.10.3 (Responsive custom popup UI; isolate user textures; suppress 1.8.11 width warnings)
+# Updated: 2.10.4 > 2.10.5 (Weak Friends callbacks; explicit close cleanup; single-panel texture; suppress decorative FX)
+# Updated: 2.10.6 > 2.10.7 (Fix shared popup-heading alignment; add configurable Android keyboard Auto Send)
+# Updated: 2.10.7 > 2.10.8 (Custom translation settings UI; Friends overlay cancel callback fix; lightweight popup text sizing)
+# Updated: 2.10.8 > 2.10.9 (Rebuild translation settings layout; remove Friends logic-thread font measurement)
 # Updated: 2.10 > 3.0 (Hub btn: angry_computer mesh+texture overlay, fallback PARTY_ICON)
 # Updated: 3.0 > 3.1 (Trans settings: custom styled dropdowns replacing PopupMenu)
 # Updated: 3.1 > 3.2 (Fix: remove is_top_level_window arg — not in 1.8.x)
@@ -42,7 +54,8 @@ from bauiv1lib.popup import PopupMenuWindow
 # Updated: 3.7 > 3.8 (Menus: Invite-style flat buttons; 'Translate settings' label)
 # Updated: 3.6 > 3.7 (Fix: options menu empty — no spacerwidget in bauiv1)
 # Updated: 3.5 > 3.6 (i18n ar/en/es/fr + language picker, styled settings menu, gear icon button)
-__version__ = 'v3.8'
+# Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
+__version__ = 'v3.9'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -50,15 +63,26 @@ __version__ = 'v3.8'
 # The friends renderer calls it internally, so we patch babase to silence it.
 try:
     _orig_get_string_width = babase.get_string_width
+
     def _patched_get_string_width(
             s: str,
+            suppress_warning: bool = True,
             suppress_logic_thread_warning: bool = True) -> float:
+        """Keep 1.8.11's language-independence warnings quiet safely."""
         try:
             return _orig_get_string_width(
-                s, suppress_logic_thread_warning=True)
+                s,
+                suppress_warning=suppress_warning,
+                suppress_logic_thread_warning=suppress_logic_thread_warning)
         except TypeError:
-            # 1.7.x doesn't have that kwarg — call without it
-            return _orig_get_string_width(s)
+            # Earlier 1.8 builds only expose suppress_logic_thread_warning.
+            try:
+                return _orig_get_string_width(
+                    s, suppress_logic_thread_warning=suppress_logic_thread_warning)
+            except TypeError:
+                # 1.7.x has no suppression arguments.
+                return _orig_get_string_width(s)
+
     babase.get_string_width = _patched_get_string_width
 except Exception:
     pass
@@ -294,6 +318,33 @@ _I18N: Dict[str, Dict[str, str]] = {
                    'es': 'Primero únete a un servidor',
                    'fr': "Rejoignez d'abord un serveur"},
     # ── ... menu ──
+    'menu_autosend': {'en': 'Auto Send: {s}', 'ar': 'الإرسال التلقائي: {s}',
+                      'es': 'Envío automático: {s}', 'fr': 'Envoi auto : {s}'},
+    'st_texture': {'en': 'Texture: {n}', 'ar': 'الخلفية: {n}', 'es': 'Textura: {n}', 'fr': 'Texture : {n}'},
+    'tex_applied_menu': {'en': 'Menu texture: {n}', 'ar': 'خلفية القائمة: {n}',
+                         'es': 'Textura del menú: {n}', 'fr': 'Texture du menu : {n}'},
+    'tex_name_item': {'en': 'Texture Name...', 'ar': 'اسم الخلفية...', 'es': 'Nombre de textura...', 'fr': 'Nom de texture...'},
+    'tex_title': {'en': 'Custom Texture', 'ar': 'خلفية مخصصة', 'es': 'Textura personalizada', 'fr': 'Texture personnalisée'},
+    'tex_label': {'en': 'Texture Name', 'ar': 'اسم الخلفية', 'es': 'Nombre de la textura', 'fr': 'Nom de la texture'},
+    'tex_apply': {'en': 'Apply', 'ar': 'تطبيق', 'es': 'Aplicar', 'fr': 'Appliquer'},
+    'tex_enter': {'en': 'Enter a Texture Name first', 'ar': 'اكتب اسم الخلفية أولاً',
+                  'es': 'Primero escribe el nombre de la textura', 'fr': "Saisissez d'abord le nom de la texture"},
+    'tex_notfound': {'en': 'Texture not found: {n}', 'ar': 'الخلفية غير موجودة: {n}',
+                     'es': 'Textura no encontrada: {n}', 'fr': 'Texture introuvable : {n}'},
+    'tex_applied': {'en': 'Texture applied: {n}', 'ar': 'تم تطبيق الخلفية: {n}',
+                    'es': 'Textura aplicada: {n}', 'fr': 'Texture appliquée : {n}'},
+    'hd_style': {'en': 'PARTY STYLE', 'ar': 'مظهر الشات', 'es': 'ESTILO DE LA FIESTA', 'fr': 'STYLE DE LA PARTIE'},
+    'hd_theme': {'en': 'COLOR THEMES', 'ar': 'ثيمات الألوان', 'es': 'TEMAS DE COLOR', 'fr': 'THÈMES DE COULEUR'},
+    'hd_texture': {'en': 'MENU TEXTURE', 'ar': 'خلفية القائمة', 'es': 'TEXTURA DEL MENÚ', 'fr': 'TEXTURE DU MENU'},
+    'hd_menu': {'en': 'PARTY OPTIONS', 'ar': 'خيارات الشات', 'es': 'OPCIONES', 'fr': 'OPTIONS'},
+    'hd_member': {'en': 'PLAYER ACTIONS', 'ar': 'إجراءات اللاعب', 'es': 'ACCIONES DEL JUGADOR', 'fr': 'ACTIONS JOUEUR'},
+    'hd_quick': {'en': 'QUICK MESSAGES', 'ar': 'رسائل سريعة', 'es': 'MENSAJES RÁPIDOS', 'fr': 'MESSAGES RAPIDES'},
+    'hd_cmds': {'en': 'CHAT COMMANDS', 'ar': 'أوامر الشات', 'es': 'COMANDOS DEL CHAT', 'fr': 'COMMANDES DU CHAT'},
+    'hd_quick_rm': {'en': 'REMOVE QUICK MESSAGE', 'ar': 'حذف رسالة سريعة', 'es': 'QUITAR MENSAJE RÁPIDO', 'fr': 'SUPPRIMER UN MESSAGE RAPIDE'},
+    'hd_cmds_rm': {'en': 'REMOVE CHAT COMMAND', 'ar': 'حذف أمر شات', 'es': 'QUITAR COMANDO', 'fr': 'SUPPRIMER UNE COMMANDE'},
+    'hd_msg_menu': {'en': 'MESSAGE OPTIONS', 'ar': 'خيارات الرسالة', 'es': 'OPCIONES DEL MENSAJE', 'fr': 'OPTIONS DU MESSAGE'},
+    'hd_trans_lang': {'en': 'TRANSLATION LANGUAGE', 'ar': 'لغة الترجمة', 'es': 'IDIOMA DE TRADUCCIÓN', 'fr': 'LANGUE DE TRADUCTION'},
+    'hd_default': {'en': 'OPTIONS', 'ar': 'الخيارات', 'es': 'OPCIONES', 'fr': 'OPTIONS'},
     'menu_title': {'en': 'Options', 'ar': 'الخيارات', 'es': 'Opciones', 'fr': 'Options'},
     'menu_profile': {'en': 'Profile', 'ar': 'الملف الشخصي', 'es': 'Perfil', 'fr': 'Profil'},
     'menu_mute': {'en': 'Mute chat', 'ar': 'كتم الشات', 'es': 'Silenciar chat', 'fr': 'Couper le chat'},
@@ -1099,7 +1150,8 @@ def _palette(rgb) -> Dict[str, Any]:
         body=_hsv(h, s * 0.9, 0.13), card=_hsv(h, s * 0.8, 0.21),
         head=_hsv(h, s * 0.8, 0.29), field=_hsv(h, s * 0.8, 0.10),
         edge=_hsv(h, s * 0.65, 0.72), edge_dim=_hsv(h, s * 0.65, 0.46),
-        accent=_accent(rgb), light=_light(rgb, 0.45), text=_light(rgb, 0.16))
+        accent=_accent(rgb), light=_light(rgb, 0.45), text=_light(rgb, 0.16),
+        tex=_hsv(h, 0.30 + s * 0.6, 1.0))
 
 
 def _kind_colors(pal: Dict[str, Any]) -> Dict[str, Any]:
@@ -1107,6 +1159,92 @@ def _kind_colors(pal: Dict[str, Any]) -> Dict[str, Any]:
             'card': (pal['card'], pal['edge_dim']),
             'head': (pal['head'], pal['edge']),
             'field': (pal['field'], pal['edge_dim'])}
+
+
+_CFG_TEXTURE = 'BetterParty_Texture'
+_CFG_TEXTURE_NAME = 'BetterParty_TextureName'
+_TEXTURE_NAME_CHOICE = '__texture_name__'
+_TEXTURES = [('Off', None, 0.0), ('Sky', 'menuBG', 1.0),
+             ('Dusk', 'alwaysLandBGColor', 1.1), ('Mist', 'tipTopBGColor', 0.65),
+             ('Haze', 'doomShroomBGColor', 1.4), ('Swirl', 'smoke', 0.55)]
+_TEX_NAMES = [t[0] for t in _TEXTURES]
+_TEX_OPACITY = {'body': 1.0, 'head': 1.0, 'card': 1.0, 'field': 1.0, 'panel': 1.0}
+_tex_layers: List[Tuple[Any, str, int]] = []
+
+
+def _tex_forget_parent(parent: Any) -> None:
+    """Drop global references to texture widgets owned by a closing window."""
+    parent_id = id(parent)
+    _tex_layers[:] = [(wd, kind, owner_id)
+                      for wd, kind, owner_id in _tex_layers
+                      if owner_id != parent_id]
+
+
+
+def _tex_custom_name() -> str:
+    return str(babase.app.config.get(_CFG_TEXTURE_NAME, '') or '').strip()
+
+
+def _tex_choice() -> str:
+    name = babase.app.config.get(_CFG_TEXTURE, 'Sky')
+    if name == 'Custom' and _tex_custom_name():
+        return 'Custom'
+    return name if name in _TEX_NAMES else 'Sky'
+
+
+def _tex_display_name() -> str:
+    """Compact texture label for menus; full value remains in the editor."""
+    if _tex_choice() == 'Custom':
+        name = _tex_custom_name()
+        return ('Custom' if not name else name[:22])
+    return _tex_choice()
+
+
+def _tex_state(kind: str) -> Tuple[Any, float]:
+    selected = _tex_choice()
+    if selected == 'Custom':
+        asset = _tex_custom_name()
+        if asset:
+            try:
+                return bui.gettexture(asset), min(1.0, _TEX_OPACITY[kind])
+            except Exception:
+                # An unavailable custom asset should never break the PartyWindow.
+                pass
+        return bui.gettexture('white'), 0.0
+    for name, asset, gain in _TEXTURES:
+        if name == selected:
+            if asset is None:
+                return bui.gettexture('white'), 0.0
+            return bui.gettexture(asset), min(1.0, _TEX_OPACITY[kind] * gain)
+    return bui.gettexture('white'), 0.0
+
+
+def _tex_make(parent: bui.Widget, x: float, y: float, w: float, h: float,
+              kind: str, tint=(1.0, 1.0, 1.0)) -> bui.Widget:
+    tex, op = _tex_state(kind)
+    wd = bui.imagewidget(
+        parent=parent, position=(x, y), size=(max(1.0, w), max(1.0, h)),
+        texture=tex, color=tint, opacity=op)
+    if len(_tex_layers) > 150:
+        _tex_layers[:] = [(a, k, owner_id)
+                          for a, k, owner_id in _tex_layers if a.exists()]
+    _tex_layers.append((wd, kind, id(parent)))
+    return wd
+
+
+def _tex_refresh() -> None:
+    keep = []
+    for wd, kind, owner_id in _tex_layers:
+        try:
+            if not wd.exists():
+                continue
+            tex, op = _tex_state(kind)
+            bui.imagewidget(edit=wd, texture=tex, opacity=op,
+                            color=(1.0, 1.0, 1.0))
+            keep.append((wd, kind, owner_id))
+        except Exception:
+            pass
+    _tex_layers[:] = keep
 
 
 class _RRect:
@@ -1138,14 +1276,526 @@ class _RRect:
 
 class _Card:
 
-    def __init__(self, parent, x, y, w, h, r, bw: float = 1.6) -> None:
+    def __init__(self, parent, x, y, w, h, r, bw: float = 1.6,
+                 kind: Optional[str] = None, use_texture: bool = False) -> None:
         self.edge = _RRect(parent, x, y, w, h, r)
         self.fill = _RRect(parent, x + bw, y + bw, w - 2 * bw, h - 2 * bw,
                            max(1.0, r - bw))
+        self.tex = None
+        # Modal dialogs can opt out so a character/scene texture selected for
+        # the PartyWindow cannot bleed into their controls or button area.
+        if use_texture and kind in _TEX_OPACITY:
+            d = bw + 0.3 * r + 0.8
+            self.tex = _tex_make(parent, x + d, y + d, w - 2 * d, h - 2 * d,
+                                 kind)
 
-    def recolor(self, edge, fill) -> None:
+    def recolor(self, edge, fill, tint=None) -> None:
         self.edge.recolor(edge)
         self.fill.recolor(fill)
+        if self.tex is not None:
+            # Preserve the source texture's actual RGB values.  The old palette
+            # tint was recolouring custom assets (and washing out character art).
+            image_tint = (1.0, 1.0, 1.0) if _tex_choice() != 'Off' else (
+                tint if tint is not None else (1.0, 1.0, 1.0))
+            bui.imagewidget(edit=self.tex, color=image_tint)
+
+
+# ---------------------------------------------------------------------------
+# EPW surface buttons
+# ---------------------------------------------------------------------------
+# These use ordinary BombSquad selectable text-widgets over rounded image
+# surfaces instead of buttonwidget's separate native face layer.  The latter
+# is what produced the black rectangular centre on some Android builds.
+_SURFACE_BUTTONS: weakref.WeakValueDictionary[int, Any] = weakref.WeakValueDictionary()
+
+# BombSquad's PartyWindow factory does not guarantee a strong Python reference
+# to the returned Window object for the full lifetime of its widget tree. The
+# custom surface buttons intentionally weak-reference bound callbacks to avoid
+# widget/window retain cycles, so keep the active PartyWindow alive explicitly
+# until its close path has detached those callbacks.
+_ACTIVE_PARTY_WINDOW: Any = None
+
+
+def _weak_method_call(obj: Any, method_name: str, *args: Any) -> Any:
+    """Return a callback which does not keep its owner alive."""
+    obj_ref = weakref.ref(obj)
+
+    def _call(*_ignored: Any, **_ignored_kw: Any) -> Any:
+        target = obj_ref()
+        if target is not None:
+            return getattr(target, method_name)(*args)
+        return None
+
+    return _call
+
+
+def _weak_call_args(func: Any, owner: Any, *args: Any) -> Any:
+    """Call a module-level function with an owner without retaining it."""
+    owner_ref = weakref.ref(owner)
+
+    def _call(*_ignored: Any, **_ignored_kw: Any) -> Any:
+        target = owner_ref()
+        if target is not None and not getattr(target, '_closing', False):
+            return func(target, *args)
+        return None
+
+    return _call
+
+
+def _weak_callback(callback: Any) -> Any:
+    """Weak-wrap bound methods used by UI widgets."""
+    owner = getattr(callback, '__self__', None)
+    func = getattr(callback, '__func__', None)
+    if owner is None or func is None:
+        return callback
+    owner_ref = weakref.ref(owner)
+
+    def _call(*args: Any, **kwargs: Any) -> Any:
+        target = owner_ref()
+        if target is not None:
+            return func(target, *args, **kwargs)
+        return None
+
+    return _call
+
+
+def _texture_mode_active() -> bool:
+    try:
+        return _tex_choice() != 'Off'
+    except Exception:
+        return False
+
+
+def _surface_button_palette(base_color=None, text_color=None,
+                            edge_color=None, face_color=None,
+                            force_colors: bool = False):
+    if force_colors:
+        edge = edge_color or (0.46, 0.32, 0.29)
+        face = face_color or (0.25, 0.16, 0.15)
+        ink = text_color or (0.98, 0.96, 0.94)
+        return tuple(edge[:3]), tuple(face[:3]), tuple(ink[:3])
+
+    if _texture_mode_active():
+        # Neutral warm graphite lets the selected image supply the colour.
+        edge = (0.48, 0.40, 0.38)
+        face = (0.24, 0.19, 0.18)
+        ink = text_color or (0.99, 0.97, 0.95)
+        return edge, face, tuple(ink[:3])
+
+    base = tuple((base_color or _palette(_UI_COLOR[0])['accent'])[:3])
+    edge = tuple(min(1.0, c * 0.72 + 0.28) for c in base)
+    face = tuple(max(0.035, c * 0.43) for c in base)
+    ink = text_color or (1.0, 1.0, 1.0)
+    return edge, face, tuple(ink[:3])
+
+
+class _SurfaceButton:
+    """Clickable rounded button made from EPW's proven no-black-face style."""
+
+    def __init__(self, parent: bui.Widget, position, size,
+                 label: Any = '', on_activate_call: Any = None,
+                 color=None, textcolor=None, text_scale: float = 0.82,
+                 icon=None, iconscale: float = 1.0,
+                 selectable: bool = True, enable_sound: bool = True,
+                 edge_color=None, face_color=None,
+                 force_colors: bool = False,
+                 maxwidth: Optional[float] = None) -> None:
+        self._w = float(size[0])
+        self._h = float(size[1])
+        self._base_color = color
+        self._text_color = textcolor
+        self._edge_override = edge_color
+        self._face_override = face_color
+        self._force_colors = force_colors
+        self._callback = _weak_callback(on_activate_call)
+        self._text_scale = float(text_scale)
+        self._icon_texture = icon
+        self._iconscale = float(iconscale)
+        self._selectable = bool(selectable)
+        self._enable_sound = bool(enable_sound)
+
+        ckw = dict(parent=parent, size=size, background=False)
+        if position is not None:
+            ckw['position'] = position
+        self.root = bui.containerwidget(**ckw)
+
+        radius = max(4.0, min(11.0, self._h * 0.34, self._w * 0.18))
+        self._edge = _RRect(self.root, 0.0, 0.0, self._w, self._h,
+                            radius, color=(0.48, 0.40, 0.38))
+        inset = max(1.2, min(2.0, self._h * 0.055))
+        self._face = _RRect(
+            self.root, inset, inset, self._w - inset * 2,
+            self._h - inset * 2, max(2.0, radius - inset),
+            color=(0.24, 0.19, 0.18))
+        self._icon = None
+        self._label = None
+        self._build_contents(label, maxwidth)
+        self.set_colors()
+
+        # Keep the widget and renderer together; callers can continue passing
+        # the actual Widget to bui.widget/containerwidget navigation APIs.
+        _SURFACE_BUTTONS[id(self.widget)] = self
+
+    def _build_contents(self, label: Any, maxwidth: Optional[float]) -> None:
+        label_is_empty = label is None or label == ''
+        if self._icon_texture is not None:
+            dim = min(self._w, self._h) * 0.62 * self._iconscale
+            dim = max(8.0, min(dim, self._h - 5.0, self._w - 5.0))
+            if label_is_empty:
+                ix = (self._w - dim) * 0.5
+            else:
+                ix = 5.0
+            self._icon = bui.imagewidget(
+                parent=self.root, position=(ix, (self._h - dim) * 0.5),
+                size=(dim, dim), texture=self._icon_texture,
+                color=(1.0, 1.0, 1.0), opacity=1.0)
+            if not label_is_empty:
+                text_x = dim + 7.0
+                text_w = max(1.0, self._w - text_x - 4.0)
+            else:
+                text_x, text_w = 0.0, self._w
+        else:
+            text_x, text_w = 2.0, self._w - 4.0
+        self.widget = bui.textwidget(
+            parent=self.root,
+            position=(text_x, 1.0),
+            size=(text_w, self._h - 2.0),
+            text='' if label is None else label,
+            scale=self._text_scale,
+            color=(1.0, 1.0, 1.0),
+            maxwidth=(maxwidth if maxwidth is not None else max(1.0, text_w - 4.0)),
+            h_align='center', v_align='center',
+            shadow=0.35, flatness=0.85,
+            selectable=self._selectable,
+            autoselect=self._selectable,
+            click_activate=self._selectable and self._callback is not None,
+            enable_sound=self._enable_sound,
+            on_activate_call=self._activate)
+
+    def set_colors(self) -> None:
+        edge, face, ink = _surface_button_palette(
+            self._base_color, self._text_color,
+            self._edge_override, self._face_override,
+            self._force_colors)
+        self._edge.recolor(edge)
+        self._face.recolor(face)
+        try:
+            bui.textwidget(edit=self.widget, color=ink)
+        except Exception:
+            pass
+
+    def set_label(self, label: Any) -> None:
+        bui.textwidget(edit=self.widget, text='' if label is None else label)
+
+    def set_textcolor(self, color) -> None:
+        self._text_color = tuple(color[:3]) if color is not None else None
+        self.set_colors()
+
+    def set_color(self, color) -> None:
+        self._base_color = tuple(color[:3]) if color is not None else None
+        self.set_colors()
+
+    def set_scale(self, scale: float) -> None:
+        self._text_scale = float(scale)
+        bui.textwidget(edit=self.widget, scale=self._text_scale)
+
+    def set_icon(self, icon) -> None:
+        self._icon_texture = icon
+        if self._icon is not None:
+            if icon is None:
+                bui.imagewidget(edit=self._icon, opacity=0.0)
+            else:
+                bui.imagewidget(edit=self._icon, texture=icon, opacity=1.0)
+
+    def _activate(self) -> None:
+        if callable(self._callback):
+            self._callback()
+
+    def activate(self) -> None:
+        self._activate()
+
+    def dispose(self) -> None:
+        """Release callbacks when the owning PartyWindow is closing."""
+        self._callback = None
+        try:
+            bui.textwidget(
+                edit=self.widget, on_activate_call=None,
+                click_activate=False, selectable=False)
+        except Exception:
+            pass
+
+
+def _make_surface_button(parent: bui.Widget, position, size,
+                         label: Any = '', on_activate_call: Any = None,
+                         color=None, textcolor=None, text_scale: float = 0.82,
+                         icon=None, iconscale: float = 1.0,
+                         selectable: bool = True, enable_sound: bool = True,
+                         edge_color=None, face_color=None,
+                         force_colors: bool = False,
+                         maxwidth: Optional[float] = None) -> bui.Widget:
+    return _SurfaceButton(
+        parent, position, size, label, on_activate_call,
+        color, textcolor, text_scale, icon, iconscale, selectable,
+        enable_sound, edge_color, face_color, force_colors,
+        maxwidth).widget
+
+
+def _surface_button_object(widget) -> Optional[_SurfaceButton]:
+    item = _SURFACE_BUTTONS.get(id(widget))
+    if item is not None and item.widget is widget:
+        return item
+    return None
+
+
+def _surface_button_forget(widget) -> None:
+    """Remove a surface button's callback and weak registry entry."""
+    key = id(widget)
+    item = _SURFACE_BUTTONS.get(key)
+    if item is not None and item.widget is widget:
+        item.dispose()
+    _SURFACE_BUTTONS.pop(key, None)
+
+
+def _surface_button_edit(widget, **kwargs):
+    obj = _surface_button_object(widget)
+    if obj is None:
+        return bui.buttonwidget(edit=widget, **kwargs)
+    if 'label' in kwargs:
+        obj.set_label(kwargs.pop('label'))
+    if 'color' in kwargs:
+        obj.set_color(kwargs.pop('color'))
+    if 'textcolor' in kwargs:
+        obj.set_textcolor(kwargs.pop('textcolor'))
+    if 'text_scale' in kwargs:
+        obj.set_scale(kwargs.pop('text_scale'))
+    if 'icon' in kwargs:
+        obj.set_icon(kwargs.pop('icon'))
+    if kwargs:
+        # Preserve compatibility for any uncommon edit fields.
+        return bui.textwidget(edit=widget, **kwargs)
+    return widget
+
+
+def _surface_button_activate(widget) -> None:
+    obj = _surface_button_object(widget)
+    if obj is not None:
+        obj.activate()
+        return
+    try:
+        widget.activate()
+    except Exception:
+        pass
+
+
+class _EPWPopupMenuWindow(PopupWindow):
+    """Responsive EPW popup using rounded surface buttons and a clean frame.
+
+    User-selected PartyWindow textures are deliberately not painted over
+    popup menus: character/store textures can be full-scene images and create
+    oversized black blobs behind the menu. Menus keep their own compact UI.
+    """
+
+    _HEADINGS = {
+        'style': 'PARTY STYLE',
+        'theme': 'COLOR THEMES',
+        'texture': 'MENU TEXTURE',
+        'menu': 'PARTY OPTIONS',
+        'member': 'PLAYER ACTIONS',
+        'quick': 'QUICK MESSAGES',
+        'cmds': 'CHAT COMMANDS',
+        'quick_rm': 'REMOVE QUICK MESSAGE',
+        'cmds_rm': 'REMOVE CHAT COMMAND',
+        'msg_menu': 'MESSAGE OPTIONS',
+        'trans_lang': 'TRANSLATION LANGUAGE',
+    }
+
+    def __init__(self, position, choices, current_choice, *, delegate,
+                 choices_display=None, scale=1.0, width=230.0,
+                 maxwidth=260.0):
+        self._transitioning_out = False
+        self._delegate = weakref.ref(delegate)
+        self._choices = list(choices)
+        self._current_choice = current_choice
+        if not self._choices:
+            raise TypeError('Must pass at least one choice')
+
+        displays = list(choices_display or [])
+        if displays and len(displays) != len(self._choices):
+            displays = []
+        self._display = []
+        for i, choice in enumerate(self._choices):
+            value = displays[i] if displays else choice
+            try:
+                value = value.evaluate()
+            except Exception:
+                value = str(value)
+            self._display.append(str(value))
+
+        # Keep menus compact on phones. PopupWindow also performs a final
+        # safe scale/clamp against bui.uibounds(), so this is a logical-size
+        # cap and not a pixel-size assumption.
+        width_cap = max(220.0, min(float(maxwidth or 260.0), 270.0))
+        # Popup sizing does not need exact font metrics. Calling the native
+        # string-width routine here can trigger a cold Android font load and
+        # stall the logic thread when long/emoji labels are first displayed.
+        # Use a conservative character-width estimate; the popup is clamped
+        # below and button labels have their own maxwidth.
+        measured = max((len(value) * 7.0 for value in self._display),
+                       default=0.0)
+        desired = max(float(width), min(width_cap, measured) + 48.0)
+        self._width = min(318.0, max(230.0, desired))
+
+        self._use_scroll = len(self._choices) > 7
+        self._header_h = 40.0
+        self._height = (318.0 if self._use_scroll
+                        else 54.0 + len(self._choices) * 34.0)
+        self._height = max(92.0, self._height)
+
+        # The popup itself uses its own neutral EPW frame. Never use the
+        # selected background texture here; many valid BS textures are large
+        # character/environment images rather than panel materials.
+        if _texture_mode_active():
+            bg = (0.16, 0.12, 0.115)
+            edge = (0.50, 0.40, 0.37)
+            inner = (0.20, 0.15, 0.14)
+        else:
+            pal = _palette(_UI_COLOR[0])
+            bg = pal['body']
+            edge = pal['edge']
+            inner = pal['card']
+
+        super().__init__(
+            position, size=(self._width, self._height), scale=scale,
+            darken_behind=False, bg_color=bg)
+
+        # Three restrained rounded layers give the menu a deliberate frame
+        # without a texture image or square black backing.
+        _RRect(self.root_widget, 0.0, 0.0, self._width, self._height,
+               16.0, color=edge)
+        _RRect(self.root_widget, 2.0, 2.0,
+               self._width - 4.0, self._height - 4.0,
+               14.0, color=inner)
+        _RRect(self.root_widget, 4.0, 4.0,
+               self._width - 8.0, self._height - 8.0,
+               12.0, color=bg)
+
+        popup_type = getattr(delegate, '_popup_type', 'menu')
+        heading = _T('hd_' + popup_type) if ('hd_' + popup_type) in _I18N else _T('hd_default')
+        self._heading_widget = bui.textwidget(
+            parent=self.root_widget,
+            # Text-widget position is its lower-left corner. Starting it at
+            # the horizontal midpoint while also giving it full width shifts
+            # every popup heading right by half a menu. Keep the full-width
+            # widget anchored to the inner left edge and center its text.
+            position=(15.0, self._height - 24.0),
+            size=(self._width - 30.0, 22.0),
+            text=heading, scale=0.66, maxwidth=self._width - 38.0,
+            color=(0.99, 0.94, 0.90),
+            h_align='center', v_align='center', shadow=0.35, flatness=0.85)
+        bui.imagewidget(
+            parent=self.root_widget,
+            position=(14.0, self._height - self._header_h - 1.0),
+            size=(self._width - 28.0, 1.0),
+            texture=bui.gettexture('white'), color=edge, opacity=0.65)
+
+        body_y = 9.0
+        body_h = max(36.0, self._height - self._header_h - 15.0)
+        if self._use_scroll:
+            self._scrollwidget = bui.scrollwidget(
+                parent=self.root_widget, position=(12.0, body_y),
+                size=(self._width - 24.0, body_h),
+                color=bg, border_opacity=0.0)
+            self._columnwidget = bui.columnwidget(
+                parent=self._scrollwidget, border=0, margin=0)
+        else:
+            self._offset_widget = bui.containerwidget(
+                parent=self.root_widget, position=(12.0, body_y),
+                size=(self._width - 24.0, body_h),
+                background=False)
+            self._columnwidget = bui.columnwidget(
+                parent=self._offset_widget, border=0, margin=0)
+
+        self._choice_widgets = {}
+        buttons = []
+        popup_ref = weakref.ref(self)
+        for choice, label in zip(self._choices, self._display):
+            selected = choice == current_choice
+
+            # The callback holds only a weak ref; the old lambda captured
+            # self and caused _EPWPopupMenuWindow to outlive its widget.
+            def _activate_choice(c=choice, pref=popup_ref):
+                popup = pref()
+                if popup is not None:
+                    popup._activate_choice(c)
+
+            btn = _make_surface_button(
+                self._columnwidget, None,
+                (self._width - 42.0, 30.0),
+                label=label,
+                color=(0.25, 0.62, 0.38) if selected
+                      else _palette(_UI_COLOR[0])['accent'],
+                textcolor=(0.94, 1.0, 0.94) if selected
+                          else (0.96, 0.95, 0.94),
+                text_scale=0.68,
+                maxwidth=self._width - 62.0,
+                on_activate_call=_activate_choice)
+            self._choice_widgets[choice] = btn
+            buttons.append(btn)
+
+        if buttons:
+            try:
+                bui.containerwidget(edit=self._columnwidget,
+                                    selected_child=buttons[0],
+                                    visible_child=buttons[0])
+            except Exception:
+                pass
+            bui.containerwidget(
+                edit=self.root_widget, on_cancel_call=self.on_popup_cancel)
+
+    def _getdelegate(self):
+        return None if self._delegate is None else self._delegate()
+
+    def _finish(self) -> None:
+        if self._transitioning_out:
+            return
+        self._transitioning_out = True
+        delegate = self._getdelegate()
+        if delegate is not None:
+            try:
+                delegate.popup_menu_closing(self)
+            except Exception:
+                pass
+        try:
+            bui.containerwidget(edit=self.root_widget, transition='out_scale')
+        except Exception:
+            pass
+
+    def _activate_choice(self, choice: str) -> None:
+        if self._transitioning_out:
+            return
+        self._current_choice = choice
+        try:
+            bui.getsound('click01').play()
+        except Exception:
+            pass
+        delegate = self._getdelegate()
+        self._finish()
+        if delegate is not None:
+            try:
+                delegate.popup_menu_selected_choice(self, choice)
+            except Exception:
+                _print_exception('custom popup selection failed')
+
+    def get_choice_widget(self, choice: str):
+        return self._choice_widgets.get(choice)
+
+    def on_popup_cancel(self) -> None:
+        if not self._transitioning_out:
+            try:
+                bui.getsound('swish').play()
+            except Exception:
+                pass
+        self._finish()
 
 
 def _rounded_rim(w: float, h: float, radius: float, inset: float,
@@ -1205,11 +1855,17 @@ class _Skin:
                  theme: Dict[str, Any], level: int,
                  cards: List[Tuple[float, float, float, float, float, str]],
                  halos: Optional[List[Any]] = None,
-                 radius: float = 18.0) -> None:
+                 radius: float = 18.0,
+                 texture_card_index: Optional[int] = None) -> None:
         self._items: List[Tuple[_Card, str]] = []
-        self._items.append((_Card(root, 0, 0, w, h, radius, bw=2.0), 'body'))
-        for x, y, cw, ch, r, kind in cards:
-            self._items.append((_Card(root, x, y, cw, ch, r), kind))
+        self._items.append(
+            (_Card(root, 0, 0, w, h, radius, bw=2.0, kind='body',
+                   use_texture=False), 'body'))
+        for i, (x, y, cw, ch, r, kind) in enumerate(cards):
+            use_texture = (texture_card_index is not None
+                           and i == texture_card_index)
+            self._items.append((_Card(root, x, y, cw, ch, r, kind=kind,
+                                      use_texture=use_texture), kind))
         self.fx = _FXLayer(root, w, h, level, theme, halos,
                            rim=_rounded_rim(w, h, radius, 5.0))
         self.pal: Dict[str, Any] = _palette(theme['a'])
@@ -1219,15 +1875,22 @@ class _Skin:
         pal = _palette(rgb)
         self.pal = pal
         kinds = _kind_colors(pal)
+        textured = _texture_mode_active()
         for card, kind in self._items:
             fill, edge = kinds[kind]
-            card.recolor(edge, fill)
+            if textured:
+                # Keep non-textured sections neutral; the one selected image
+                # gets a white backing so transparent/white pixels stay clean.
+                edge = (0.44, 0.37, 0.35)
+                fill = (1.0, 1.0, 1.0) if card.tex is not None else (0.16, 0.14, 0.14)
+            card.recolor(edge, fill, (1.0, 1.0, 1.0) if textured else pal['tex'])
 
 
 _CFG_RECONNECT = 'BetterParty_Reconnect'
 _CFG_ALERTS = 'BetterParty_Alerts'
 _CFG_QUICK = 'BetterParty_Quick'
 _CFG_CMDS = 'BetterParty_Cmds'
+_CFG_AUTO_SEND = 'BetterParty_AutoSend'
 _DEFAULT_QUICK = ['gg', 'nice one', 'lol', 'wait for me', 'brb', 'ez']
 _DEFAULT_CMDS = ['/list', '/help', '/ping', '/stats']
 
@@ -1442,17 +2105,19 @@ def _options_items() -> Tuple[List[str], List[str]]:
     muted = cfg.resolve('Chat Muted')
     rc = cfg.get(_CFG_RECONNECT, False)
     al = cfg.get(_CFG_ALERTS, True)
+    auto_send = bool(cfg.get(_CFG_AUTO_SEND, True))
     try:
         ag = _fr_auto_greet_enabled()
     except Exception:
         ag = True
     tgt_o = cfg.get(_CFG_TRANS_TGT_O, 'English')
     tgt_y = cfg.get(_CFG_TRANS_TGT_Y, 'English')
-    return (['profile', 'mute', 'clear', 'reconnect', 'alerts',
+    return (['profile', 'mute', 'clear', 'autosend', 'reconnect', 'alerts',
              'autogreet', 'copyip', 'trans_settings', 'language', 'credits'],
             [_T('menu_profile'),
              _T('menu_unmute') if muted else _T('menu_mute'),
              _T('menu_clear'),
+             _T('menu_autosend', s=_onoff(auto_send)),
              _T('menu_reconnect', s=_onoff(rc)),
              _T('menu_alerts', s=_onoff(al)),
              _T('menu_greet', s=_onoff(ag)),
@@ -1476,6 +2141,18 @@ def _options_choice(choice: str, party: Any = None) -> None:
     elif choice == 'clear':
         if party is not None:
             party._clear_chat()
+    elif choice == 'autosend':
+        enabled = not bool(cfg.get(_CFG_AUTO_SEND, True))
+        cfg[_CFG_AUTO_SEND] = enabled
+        cfg.commit()
+        if party is not None:
+            try:
+                party._configure_auto_send()
+            except Exception:
+                _print_exception('Auto Send setting update failed')
+        bui.screenmessage(
+            _T('menu_autosend', s=_onoff(enabled)),
+            color=(0.75, 1.0, 0.8) if enabled else (0.9, 0.85, 0.8))
     elif choice == 'reconnect':
         cfg[_CFG_RECONNECT] = not cfg.get(_CFG_RECONNECT, False)
         cfg.commit()
@@ -1520,7 +2197,8 @@ def _options_choice(choice: str, party: Any = None) -> None:
 class _Overlay:
 
     def __init__(self, w: float, h: float, cards: List[Any],
-                 outside_close: bool = True) -> None:
+                 outside_close: bool = True,
+                 use_texture: bool = False) -> None:
         ui = bui.app.ui_v1.uiscale
         scale = (1.7 if ui is bui.UIScale.SMALL else
                  1.3 if ui is bui.UIScale.MEDIUM else 1.0)
@@ -1529,12 +2207,18 @@ class _Overlay:
             parent=bui.get_special_widget('overlay_stack'),
             on_outside_click_call=self.close if outside_close else None,
             scale=scale, background=False)
+        self._use_texture = bool(use_texture)
         self._cards: List[Tuple[_Card, str]] = [
-            (_Card(self._root, 0, 0, w, h, 16, bw=2.0), 'body')]
+            (_Card(self._root, 0, 0, w, h, 16, bw=2.0, kind='body',
+                   use_texture=use_texture), 'body')]
         for x, y, cw, ch, r, kind in cards:
-            self._cards.append((_Card(self._root, x, y, cw, ch, r), kind))
+            self._cards.append(
+                (_Card(self._root, x, y, cw, ch, r, kind=kind,
+                       use_texture=use_texture), kind))
         self._pal = _palette(_UI_COLOR[0])
-        self._btns: List[bui.Widget] = []
+        # Store each button's palette mode so some controls can use the
+        # quieter native UI treatment instead of the animated accent tint.
+        self._btns: List[Tuple[bui.Widget, str]] = []
         self._texts: List[Tuple[bui.Widget, str]] = []
         self._paint()
         self._timer: Any = bui.AppTimer(
@@ -1542,15 +2226,34 @@ class _Overlay:
 
     def _paint(self) -> None:
         kinds = _kind_colors(self._pal)
+        textured = self._use_texture and _texture_mode_active()
         for card, kind in self._cards:
             fill, edge = kinds[kind]
-            card.recolor(edge, fill)
+            if textured:
+                edge, fill = (0.46, 0.40, 0.38), (0.055, 0.05, 0.05)
+            card.recolor(edge, fill, (1.0, 1.0, 1.0) if textured else self._pal['tex'])
 
     def button(self, **kw) -> bui.Widget:
-        b = bui.buttonwidget(
-            parent=self._root, button_type='square', autoselect=True,
-            color=self._pal['accent'], textcolor=self._pal['text'], **kw)
-        self._btns.append(b)
+        # All overlay actions share the same rounded, no-black-face rendering.
+        style = kw.pop('_button_style', 'accent')
+        if style == 'neutral':
+            color = kw.pop('color', self._pal['card'])
+            textcolor = kw.pop('textcolor', self._pal['light'])
+        else:
+            color = kw.pop('color', self._pal['accent'])
+            textcolor = kw.pop('textcolor', self._pal['text'])
+        kw.pop('button_type', None)
+        kw.pop('autoselect', None)
+        b = _make_surface_button(
+            parent=self._root, position=kw.pop('position'),
+            size=kw.pop('size'), label=kw.pop('label', ''),
+            on_activate_call=kw.pop('on_activate_call', None),
+            color=color, textcolor=textcolor,
+            text_scale=kw.pop('text_scale', 0.82),
+            icon=kw.pop('icon', None), iconscale=kw.pop('iconscale', 1.0),
+            selectable=kw.pop('selectable', True),
+            enable_sound=kw.pop('enable_sound', True))
+        self._btns.append((b, style))
         return b
 
     def text(self, role: str, **kw) -> bui.Widget:
@@ -1565,9 +2268,13 @@ class _Overlay:
                 return
             self._pal = pal = _palette(_UI_COLOR[0])
             self._paint()
-            for b in self._btns:
-                bui.buttonwidget(edit=b, color=pal['accent'],
-                                 textcolor=pal['text'])
+            for b, style in self._btns:
+                if style == 'neutral':
+                    _surface_button_edit(b, color=pal['card'],
+                                         textcolor=pal['light'])
+                else:
+                    _surface_button_edit(b, color=pal['accent'],
+                                         textcolor=pal['text'])
             for t, role in self._texts:
                 bui.textwidget(edit=t, color=pal[role])
         except Exception:
@@ -1759,7 +2466,276 @@ class _CreditsCard(_Overlay):
             position=(W / 2 + 10, 14), size=(140, 40), label='Discord',
             icon=bui.gettexture('discordLogo'), iconscale=0.9,
             on_activate_call=_open_discord)
-        bui.containerwidget(edit=self._root, cancel_button=exit_btn)
+        bui.containerwidget(edit=self._root, on_cancel_call=self.close)
+
+
+class _TextureNameDialog(_Overlay):
+    """Accept a BombSquad texture asset identifier from the user."""
+
+    def __init__(self, party: Any) -> None:
+        self._party_ref = weakref.ref(party)
+        w, h = 440.0, 240.0
+        super().__init__(w, h, [
+            (12, h - 58, w - 24, 46, 12, 'head'),
+            (24, 88, w - 48, 46, 10, 'field'),
+        ], use_texture=False)
+        self.text('text', position=(w / 2, h - 35), size=(0, 0),
+                  scale=1.0, text=_T('tex_title'),
+                  h_align='center', v_align='center')
+        self.text('light', position=(34, 151), size=(0, 0),
+                  scale=0.68, text=_T('tex_label'),
+                  h_align='left', v_align='center')
+        self._field = bui.textwidget(
+            parent=self._root, position=(34, 92), size=(w - 68, 38),
+            editable=True, text=_tex_custom_name(), max_chars=80,
+            maxwidth=w - 84, description=_T('tex_label'),
+            autoselect=True, h_align='left', v_align='center',
+            shadow=0.3, flatness=1.0, color=(1.0, 1.0, 1.0))
+        # Draw the two action surfaces ourselves instead of using
+        # buttonwidget here. On some mobile UI builds, the native button's
+        # rectangular face renders almost black inside its rounded edge.
+        # These rounded panels keep the whole button face in the same warm
+        # palette as this dialog; the text widgets provide the actual input.
+        # Keep these two hand-built action surfaces exactly as the proven
+        # no-black-face version; the shared button implementation below now
+        # brings the rest of the PartyWindow into the same style.
+        button_specs = (
+            (50.0, 18.0, 150.0, 50.0,
+             (0.48, 0.27, 0.24), (0.31, 0.17, 0.16),
+             babase.Lstr(resource='cancelText'), self.close),
+            (240.0, 18.0, 150.0, 50.0,
+             (0.20, 0.48, 0.34), (0.12, 0.34, 0.23),
+             _T('tex_apply'), self._apply),
+        )
+        action_widgets = []
+        for x, y, bw, bh, edge_col, face_col, label, callback in button_specs:
+            _RRect(self._root, x, y, bw, bh, 12.0, color=edge_col)
+            _RRect(self._root, x + 2.0, y + 2.0, bw - 4.0, bh - 4.0,
+                   10.0, color=face_col)
+            action = bui.textwidget(
+                parent=self._root, position=(x + 4.0, y + 3.0),
+                size=(bw - 8.0, bh - 6.0), text=label,
+                scale=0.82, color=(0.98, 0.96, 0.94),
+                h_align='center', v_align='center',
+                click_activate=True, selectable=True,
+                on_activate_call=callback)
+            action_widgets.append(action)
+
+        cancel, apply = action_widgets
+        bui.widget(edit=cancel, right_widget=apply)
+        bui.widget(edit=apply, left_widget=cancel)
+        try:
+            bui.textwidget(edit=self._field,
+                           on_submit_call=self._apply,
+                           on_return_press_call=self._apply)
+        except Exception:
+            pass
+        # The action surfaces are selectable TextWidgets; they cannot be
+        # supplied as native cancel_button/start_button handles.
+        bui.containerwidget(
+            edit=self._root, on_cancel_call=self.close,
+            selected_child=self._field)
+
+    def _apply(self) -> None:
+        name = (bui.textwidget(query=self._field) or '').strip()
+        if not name:
+            bui.screenmessage(_T('tex_enter'),
+                              color=(1.0, 0.45, 0.35))
+            bui.getsound('error').play()
+            return
+        try:
+            # Resolve now so an invalid identifier is not saved as the active one.
+            bui.gettexture(name)
+        except Exception:
+            bui.screenmessage(_T('tex_notfound', n=name[:36]),
+                              color=(1.0, 0.45, 0.35))
+            bui.getsound('error').play()
+            return
+        cfg = babase.app.config
+        cfg[_CFG_TEXTURE_NAME] = name
+        cfg[_CFG_TEXTURE] = 'Custom'
+        cfg.commit()
+        _tex_refresh()
+        party = self._party_ref()
+        if party is not None:
+            try:
+                party._fx.pulse()
+            except Exception:
+                pass
+        bui.getsound('ding').play()
+        bui.screenmessage(_T('tex_applied', n=name[:36]),
+                          color=(0.55, 0.9, 1.0))
+        self.close()
+
+
+class _TranslationSettingsWindow(_Overlay):
+    """Translation preferences drawn with the shared EPW surface UI."""
+
+    def __init__(self, party: Any) -> None:
+        self._party_ref = weakref.ref(party)
+        self._popup_type = 'trans_lang'
+        self._active_key: Optional[str] = None
+        self._picker: Optional[_EPWPopupMenuWindow] = None
+        self._language_buttons: Dict[str, bui.Widget] = {}
+
+        w, h = 500.0, 320.0
+        # Keep every label anchored to the left edge of its own full-width
+        # text widget. TextWidget position is the lower-left corner when a
+        # non-zero size is supplied; using w/2 here was the source of the
+        # previous right-shift and clipping.
+        super().__init__(w, h, [
+            (12, h - 60, w - 24, 48, 12, 'head'),
+            (12, 158, w - 24, 78, 12, 'card'),
+            (12, 72, w - 24, 78, 12, 'card'),
+            (12, 10, w - 24, 54, 12, 'field'),
+        ], outside_close=True, use_texture=False)
+
+        self.text('text', position=(w / 2, h - 36), size=(0, 0),
+                  scale=0.98, text='TRANSLATION SETTINGS',
+                  h_align='center', v_align='center')
+        self.button(
+            position=(18, h - 55), size=(38, 38), label='✕',
+            text_scale=0.86, color=(0.38, 0.25, 0.23),
+            textcolor=(1.0, 0.94, 0.92),
+            on_activate_call=self.close)
+
+        # Column captions line up exactly with the source/target controls.
+        self.text('light', position=(28, 241), size=(210, 14),
+                  scale=0.48, text='FROM', h_align='center',
+                  v_align='center')
+        self.text('light', position=(262, 241), size=(210, 14),
+                  scale=0.48, text='TO', h_align='center',
+                  v_align='center')
+
+        self._build_language_row(
+            y=158, row_title='OTHERS', row_subtitle='INCOMING CHAT',
+            src_key=_CFG_TRANS_SRC_O, tgt_key=_CFG_TRANS_TGT_O,
+            src_default='Auto Detect', tgt_default='English')
+        self._build_language_row(
+            y=72, row_title='YOU', row_subtitle='YOUR MESSAGES',
+            src_key=_CFG_TRANS_SRC_Y, tgt_key=_CFG_TRANS_TGT_Y,
+            src_default='Auto Detect', tgt_default='English')
+
+        self.text(
+            'light', position=(28, 21), size=(444, 30),
+            scale=0.46,
+            text='Set languages for incoming chat and your outgoing messages.',
+            maxwidth=432, h_align='center', v_align='center')
+        bui.containerwidget(
+            edit=self._root,
+            on_cancel_call=bui.WeakCallStrict(self.close))
+
+    def _build_language_row(self, *, y: float, row_title: str,
+                            row_subtitle: str, src_key: str, tgt_key: str,
+                            src_default: str, tgt_default: str) -> None:
+        cfg = babase.app.config
+        # Each row has a full-width label line and two equally sized
+        # language controls below it. This avoids the old 80px subtitle area
+        # colliding with the dropdown buttons on phone-sized UI scales.
+        self.text('text', position=(28, y + 51), size=(132, 16),
+                  scale=0.56, text=row_title, h_align='left',
+                  v_align='center')
+        self.text('light', position=(168, y + 51), size=(304, 16),
+                  scale=0.48, text=row_subtitle, h_align='right',
+                  v_align='center')
+
+        source_names = list(_TRANS_LANG_NAMES)
+        target_names = [n for n in _TRANS_LANG_NAMES if n != 'Auto Detect']
+        source = cfg.get(src_key, src_default)
+        target = cfg.get(tgt_key, tgt_default)
+        if source not in source_names:
+            source = src_default
+        if target not in target_names:
+            target = tgt_default
+
+        src_button = self.button(
+            position=(28, y + 8), size=(210, 34), label=source,
+            text_scale=0.62, color=self._pal['accent'],
+            textcolor=self._pal['text'],
+            on_activate_call=lambda k=src_key, b=None: None)
+        tgt_button = self.button(
+            position=(262, y + 8), size=(210, 34), label=target,
+            text_scale=0.62, color=self._pal['accent'],
+            textcolor=self._pal['text'],
+            on_activate_call=lambda k=tgt_key, b=None: None)
+
+        # Assign callbacks after the surfaces exist; avoid capturing the
+        # settings window strongly in widget callbacks.
+        src_obj = _surface_button_object(src_button)
+        tgt_obj = _surface_button_object(tgt_button)
+        if src_obj is not None:
+            src_obj._callback = _weak_method_call(
+                self, '_open_language_picker', src_key, source_names,
+                src_button)
+        if tgt_obj is not None:
+            tgt_obj._callback = _weak_method_call(
+                self, '_open_language_picker', tgt_key, target_names,
+                tgt_button)
+        try:
+            bui.textwidget(edit=src_button, on_activate_call=(
+                src_obj._activate if src_obj is not None else None))
+            bui.textwidget(edit=tgt_button, on_activate_call=(
+                tgt_obj._activate if tgt_obj is not None else None))
+        except Exception:
+            pass
+        self._language_buttons[src_key] = src_button
+        self._language_buttons[tgt_key] = tgt_button
+
+    def _open_language_picker(self, config_key: str, choices: List[str],
+                              button: bui.Widget) -> None:
+        try:
+            if self._picker is not None:
+                self._picker.on_popup_cancel()
+            self._active_key = config_key
+            current = str(babase.app.config.get(config_key, choices[0]))
+            if current not in choices:
+                current = choices[0]
+            self._picker = _EPWPopupMenuWindow(
+                position=button.get_screen_space_center(),
+                scale=_popup_scale(),
+                choices=choices,
+                choices_display=_creat_Lstr_list(choices),
+                current_choice=current,
+                delegate=self,
+                width=238.0,
+                maxwidth=260.0)
+        except Exception:
+            _print_exception('Translation language picker failed')
+
+    def popup_menu_closing(self, popup_window: Any) -> None:
+        if self._picker is popup_window:
+            self._picker = None
+
+    def popup_menu_selected_choice(self, popup_window: Any,
+                                    choice: str) -> None:
+        del popup_window
+        key = self._active_key
+        self._active_key = None
+        if not key:
+            return
+        cfg = babase.app.config
+        cfg[key] = choice
+        cfg.commit()
+        button = self._language_buttons.get(key)
+        if button is not None:
+            _surface_button_edit(button, label=choice)
+        try:
+            bui.getsound('dingSmall').play()
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        picker = self._picker
+        self._picker = None
+        if picker is not None:
+            try:
+                picker.on_popup_cancel()
+            except Exception:
+                pass
+        super().close()
+        party = self._party_ref()
+        if party is not None and getattr(party, '_trans_settings', None) is self:
+            party._trans_settings = None
 
 
 _credits_card: Any = None
@@ -1801,8 +2777,17 @@ class _EditDialog(_Overlay):
                                  on_activate_call=self._on_save)
         bui.widget(edit=cancel, right_widget=self._save)
         bui.widget(edit=self._save, left_widget=cancel)
-        bui.containerwidget(edit=self._root, cancel_button=cancel,
-                            start_button=self._save)
+        # Surface actions are TextWidgets; use the supported cancel callback
+        # and make Enter on the final field activate Save.
+        bui.containerwidget(
+            edit=self._root, on_cancel_call=self.close,
+            selected_child=self._fields[0])
+        try:
+            bui.textwidget(edit=self._fields[-1],
+                           on_submit_call=self._on_save,
+                           on_return_press_call=self._on_save)
+        except Exception:
+            pass
 
     def _on_save(self) -> None:
         hub = self._hub_ref()
@@ -1897,12 +2882,11 @@ class ServerHubWindow:
         self._skin.recolor(self._color)
         pal = self._skin.pal
 
-        self._cancel = bui.buttonwidget(
-            parent=self._root, position=(P + 6, hy + 7), size=(40, 40),
-            label=_special_char(bui.SpecialChar.CLOSE), button_type='square',
-            autoselect=True, color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=self.close)
-        bui.containerwidget(edit=self._root, cancel_button=self._cancel)
+        self._cancel = _make_surface_button(
+            self._root, (P + 6, hy + 7), (40, 40),
+            label=_special_char(bui.SpecialChar.CLOSE), color=pal['accent'],
+            textcolor=pal['text'], on_activate_call=self.close)
+        bui.containerwidget(edit=self._root, on_cancel_call=self.close_with_sound)
         self._title = bui.textwidget(
             parent=self._root, position=(w / 2, hy + 37), size=(0, 0),
             scale=0.95, text=_T('hub_title'), maxwidth=300, h_align='center',
@@ -1911,19 +2895,16 @@ class ServerHubWindow:
             parent=self._root, position=(w / 2, hy + 15), size=(0, 0),
             scale=0.45, text='', h_align='center', v_align='center',
             color=(0.85, 0.93, 1.0), maxwidth=300)
-        self._tab_hist = bui.buttonwidget(
-            parent=self._root, position=(18, ty), size=(100, 32),
-            label=_T('hub_history'), button_type='square', autoselect=True,
-            color=pal['accent'], textcolor=pal['text'],
+        self._tab_hist = _make_surface_button(
+            self._root, (18, ty), (100, 32), label=_T('hub_history'),
+            color=pal['accent'], textcolor=pal['text'], text_scale=0.78,
             on_activate_call=bui.CallStrict(self._set_tab, 'history'))
-        self._tab_fav = bui.buttonwidget(
-            parent=self._root, position=(122, ty), size=(110, 32),
-            label=_T('hub_favs'), button_type='square', autoselect=True,
-            color=pal['accent'], textcolor=pal['text'],
+        self._tab_fav = _make_surface_button(
+            self._root, (122, ty), (110, 32), label=_T('hub_favs'),
+            color=pal['accent'], textcolor=pal['text'], text_scale=0.78,
             on_activate_call=bui.CallStrict(self._set_tab, 'favorites'))
-        self._sort_btn = bui.buttonwidget(
-            parent=self._root, position=(236, ty), size=(124, 32),
-            label='', button_type='square', autoselect=True,
+        self._sort_btn = _make_surface_button(
+            self._root, (236, ty), (124, 32), label='',
             color=pal['accent'], textcolor=pal['text'], text_scale=0.8,
             on_activate_call=self._cycle_sort)
         self._search = bui.textwidget(
@@ -1954,26 +2935,24 @@ class ServerHubWindow:
         join_h, gap = 34, 4
         bh = max(24, min(34, (avail - join_h - 5 * gap) / 5))
         y = list_y + list_h - 6 - join_h
-        self._btn_join = bui.buttonwidget(
-            parent=self._root, position=(bx, y), size=(bw, join_h),
-            label=_T('hub_join'), button_type='square', autoselect=True,
+        self._btn_join = _make_surface_button(
+            self._root, (bx, y), (bw, join_h), label=_T('hub_join'),
             color=_join_color(self._color), textcolor=(1, 1, 1),
             text_scale=1.05, on_activate_call=self._join_selected)
 
         def side_btn(label, call, **kw):
             nonlocal y
             y -= gap + bh
-            return bui.buttonwidget(
-                parent=self._root, position=(bx, y), size=(bw, bh),
-                label=label, button_type='square', autoselect=True,
+            return _make_surface_button(
+                self._root, (bx, y), (bw, bh), label=label,
                 color=pal['accent'], textcolor=pal['text'], text_scale=0.85,
-                on_activate_call=call, **kw)
+                on_activate_call=call)
         self._btn_fav = side_btn(_T('hub_fav'), self._toggle_fav)
         self._btn_edit = side_btn(_T('hub_edit'), self._edit_selected)
         self._btn_copy = side_btn(_T('menu_copyip'), self._copy_selected)
         self._btn_ping = side_btn(_T('hub_ping_all'), self._ping_all)
         self._btn_del = side_btn(_T('hub_delete'), self._delete_selected)
-        bui.buttonwidget(edit=self._btn_del, color=_danger_color(self._color))
+        _surface_button_edit(self._btn_del, color=_danger_color(self._color))
         self._info = bui.textwidget(
             parent=self._root, position=(w / 2, P + info_h / 2), size=(0, 0),
             scale=0.55, text='', h_align='center', v_align='center',
@@ -2149,10 +3128,11 @@ class ServerHubWindow:
     def _refresh_actions(self) -> None:
         it = self._item(self._selected)
         try:
-            bui.buttonwidget(edit=self._btn_fav,
-                             label=_T('hub_unfav') if (it and it['fav']) else _T('hub_fav'))
-            bui.buttonwidget(edit=self._sort_btn,
-                             label=_T('hub_sort', s=_T('sort_' + self._sort)))
+            _surface_button_edit(
+                self._btn_fav,
+                label=_T('hub_unfav') if (it and it['fav']) else _T('hub_fav'))
+            _surface_button_edit(
+                self._sort_btn, label=_T('hub_sort', s=_T('sort_' + self._sort)))
             if it:
                 ptxt, _pcol = _ping_text(it['pkey'])
                 info = f"{it['name']}  -  {it['addr']}:{it['port']}"
@@ -2174,19 +3154,19 @@ class ServerHubWindow:
     def _refresh_tabs(self, pal: Dict[str, Any]) -> None:
         on = pal['text']
         off = _dim(pal['text'], 0.5)
-        bui.buttonwidget(edit=self._tab_hist,
-                         textcolor=on if self._tab == 'history' else off)
-        bui.buttonwidget(edit=self._tab_fav,
-                         textcolor=on if self._tab == 'favorites' else off)
+        _surface_button_edit(
+            self._tab_hist, textcolor=on if self._tab == 'history' else off)
+        _surface_button_edit(
+            self._tab_fav, textcolor=on if self._tab == 'favorites' else off)
 
     def _apply_style(self, rgb, el: float) -> None:
         pal = self._skin.pal
         for b in self._accent_buttons:
-            bui.buttonwidget(edit=b, color=pal['accent'], textcolor=pal['text'])
-        bui.buttonwidget(edit=self._btn_join, color=_join_color(rgb),
-                         textcolor=(1, 1, 1))
-        bui.buttonwidget(edit=self._btn_del, color=_danger_color(rgb),
-                         textcolor=pal['text'])
+            _surface_button_edit(b, color=pal['accent'], textcolor=pal['text'])
+        _surface_button_edit(self._btn_join, color=_join_color(rgb),
+                             textcolor=(1, 1, 1))
+        _surface_button_edit(self._btn_del, color=_danger_color(rgb),
+                             textcolor=pal['text'])
         self._refresh_tabs(pal)
         bui.textwidget(edit=self._title, color=_light(rgb, 0.3),
                        scale=0.95 + 0.03 * math.sin(el * 2.2))
@@ -2372,22 +3352,24 @@ class _PlayerCard:
             parent=bui.get_special_widget('overlay_stack'),
             on_outside_click_call=self.close, scale=scale, background=False)
         self._cards: List[Tuple[_Card, str]] = [
-            (_Card(root, 0, 0, W, H, 16, bw=2.0), 'body'),
-            (_Card(root, 12, H - 62, W - 24, 50, 12), 'head')]
+            (_Card(root, 0, 0, W, H, 16, bw=2.0, kind='body'), 'body'),
+            (_Card(root, 12, H - 62, W - 24, 50, 12, kind='head'), 'head')]
         ys, y = [], H - 62 - 8 - 38
         for _r in rows:
-            self._cards.append((_Card(root, 12, y, W - 24, 38, 10), 'card'))
+            self._cards.append(
+                (_Card(root, 12, y, W - 24, 38, 10, kind='card'), 'card'))
             ys.append(y)
             y -= 42
         pal = _palette(party._color)
         self._paint(pal)
 
         self._btns: List[bui.Widget] = []
-        close = bui.buttonwidget(
-            parent=root, position=(18, H - 56), size=(38, 38),
-            label=_special_char(bui.SpecialChar.CLOSE), button_type='square',
-            autoselect=True, color=pal['accent'], textcolor=pal['text'], on_activate_call=self.close)
-        bui.containerwidget(edit=root, cancel_button=close)
+        close = _make_surface_button(
+            root, (18, H - 56), (38, 38),
+            label=_special_char(bui.SpecialChar.CLOSE),
+            color=pal['accent'], textcolor=pal['text'],
+            on_activate_call=self.close)
+        bui.containerwidget(edit=root, on_cancel_call=self.close)
         self._btns.append(close)
         self._title = bui.textwidget(
             parent=root, position=(W / 2 + 14, H - 30), size=(0, 0),
@@ -2411,46 +3393,40 @@ class _PlayerCard:
                 maxwidth=200, color=(1, 1, 1))
             if label == _T('pc_nick'):
                 if self._saved_nick:
-                    change = bui.buttonwidget(
-                        parent=root, position=(W - 12 - 8 - 58 * 2 - 6, yy + 4),
-                        size=(56, 30), label=_T('change'), button_type='square',
-                        autoselect=True, color=pal['accent'], textcolor=pal['text'],
+                    change = _make_surface_button(
+                        root, (W - 12 - 8 - 58 * 2 - 6, yy + 4), (56, 30),
+                        label=_T('change'), color=pal['accent'], textcolor=pal['text'],
                         text_scale=0.78, on_activate_call=self._edit_nick)
-                    remove = bui.buttonwidget(
-                        parent=root, position=(W - 12 - 8 - 58, yy + 4),
-                        size=(56, 30), label=_T('remove'), button_type='square',
-                        autoselect=True, color=pal['accent'], textcolor=pal['text'],
+                    remove = _make_surface_button(
+                        root, (W - 12 - 8 - 58, yy + 4), (56, 30),
+                        label=_T('remove'), color=pal['accent'], textcolor=pal['text'],
                         text_scale=0.78, on_activate_call=self._remove_nick)
                     self._btns += [change, remove]
                 else:
-                    add_nick = bui.buttonwidget(
-                        parent=root, position=(W - 12 - 8 - 116, yy + 4),
-                        size=(116, 30), label=_T('pc_addnick'), button_type='square',
-                        autoselect=True, color=pal['accent'], textcolor=pal['text'],
+                    add_nick = _make_surface_button(
+                        root, (W - 12 - 8 - 116, yy + 4), (116, 30),
+                        label=_T('pc_addnick'), color=pal['accent'], textcolor=pal['text'],
                         text_scale=0.85, on_activate_call=self._edit_nick)
                     self._btns.append(add_nick)
             else:
-                add = bui.buttonwidget(
-                    parent=root, position=(W - 12 - 8 - 58 * 2 - 6, yy + 4),
-                    size=(56, 30), label=_T('add'), button_type='square',
-                    autoselect=True, color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
-                    on_activate_call=bui.CallStrict(self._add, val))
-                cp = bui.buttonwidget(
-                    parent=root, position=(W - 12 - 8 - 58, yy + 4),
-                    size=(56, 30), label=_T('copy'), button_type='square',
-                    autoselect=True, color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
-                    on_activate_call=bui.CallStrict(self._copy, val))
+                add = _make_surface_button(
+                    root, (W - 12 - 8 - 58 * 2 - 6, yy + 4), (56, 30),
+                    label=_T('add'), color=pal['accent'], textcolor=pal['text'],
+                    text_scale=0.9, on_activate_call=bui.CallStrict(self._add, val))
+                cp = _make_surface_button(
+                    root, (W - 12 - 8 - 58, yy + 4), (56, 30),
+                    label=_T('copy'), color=pal['accent'], textcolor=pal['text'],
+                    text_scale=0.9, on_activate_call=bui.CallStrict(self._copy, val))
                 self._btns += [add, cp]
-        self._actions = bui.buttonwidget(
-            parent=root, position=(20, 10), size=(160, 38),
-            label=_T('pc_kick'), button_type='square', autoselect=True,
+        self._actions = _make_surface_button(
+            root, (20, 10), (160, 38), label=_T('pc_kick'),
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=bui.CallStrict(
                 self._open_actions, cid, is_host, title))
-        done = bui.buttonwidget(
-            parent=root, position=(W - 180, 10), size=(160, 38),
-            label=_T('close'), button_type='square', autoselect=True,
-            color=pal['accent'], textcolor=pal['text'], text_scale=0.9, on_activate_call=self.close)
+        done = _make_surface_button(
+            root, (W - 180, 10), (160, 38), label=_T('close'),
+            color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
+            on_activate_call=self.close)
         self._btns += [self._actions, done]
         self._timer: Any = bui.AppTimer(
             0.25, bui.WeakCallStrict(self._tick), repeat=True)
@@ -2490,9 +3466,12 @@ class _PlayerCard:
 
     def _paint(self, pal) -> None:
         kinds = _kind_colors(pal)
+        textured = _texture_mode_active()
         for card, kind in self._cards:
             fill, edge = kinds[kind]
-            card.recolor(edge, fill)
+            if textured:
+                edge, fill = (0.46, 0.40, 0.38), (0.055, 0.05, 0.05)
+            card.recolor(edge, fill, (1.0, 1.0, 1.0) if textured else pal['tex'])
 
     def _tick(self) -> None:
         try:
@@ -2505,7 +3484,7 @@ class _PlayerCard:
             pal = _palette(self._last_col)
             self._paint(pal)
             for b in self._btns:
-                bui.buttonwidget(edit=b, color=pal['accent'], textcolor=pal['text'])
+                _surface_button_edit(b, color=pal['accent'], textcolor=pal['text'])
             bui.textwidget(edit=self._title, color=pal['text'])
             for lb in self._labels:
                 bui.textwidget(edit=lb, color=pal['light'])
@@ -2775,6 +3754,8 @@ class BetterPartyWindow(bui.Window):
 
     def __init__(self, origin: Sequence[float] = (0, 0)) -> None:
         self._uiopenstate = bui.UIOpenState('classicparty')
+        self._closing = False
+        self._texture_fx_suppressed = False
         ui = bui.app.ui_v1.uiscale
         self._W = 662
         self._H = (360 if ui is bui.UIScale.SMALL else
@@ -2844,7 +3825,7 @@ class BetterPartyWindow(bui.Window):
                 size=(self._W, self._H),
                 transition='in_scale',
                 parent=bui.get_special_widget('overlay_stack'),
-                on_outside_click_call=self.close_with_sound,
+                on_outside_click_call=bui.WeakCallStrict(self.close_with_sound),
                 scale_origin_stack_offset=origin,
                 scale=scale,
                 stack_offset=((0, -10) if ui is bui.UIScale.SMALL else (0, 0)),
@@ -2889,9 +3870,7 @@ class BetterPartyWindow(bui.Window):
         dbx = dock_x + 7
         menu_x = W - P - 6 - 40
         style_x = menu_x - 8 - 64
-        # dock scroll: 6 buttons (ping,ip,save,hub,cmd,translate)
-        _dock_btn_count = 7
-        _dock_content_h = _dock_btn_count * (bh + 5) + 4
+        # Six fixed-fit dock actions; deliberately no dock scroll-widget.
         halos = [(dbx + 21, cy1 - 5 - bh * 3, 64),
                  (sx + send_w / 2, P + 25, 92), (style_x + 32, hy + 27, 100)]
 
@@ -2903,16 +3882,20 @@ class BetterPartyWindow(bui.Window):
              (ros_x, cy0, self.ROSTER_W, ch, 12, 'card'),
              (P, P, W - 2 * P, self.FOOT_H, 14, 'head'),
              (fx_, P + 6, fw, self.FOOT_H - 12, 10, 'field')],
-            halos=halos)
+            # Only the large central chat panel receives the selected texture.
+            # Header, dock, roster, footer, and dialogs stay clean and untextured.
+            halos=halos, texture_card_index=2)
         self._fx = self._skin.fx
         self._skin.recolor(self._color)
         pal = self._skin.pal
 
-        self._close_btn = bui.buttonwidget(
-            parent=root, position=(P + 6, hy + 7), size=(40, 40),
-            label=_special_char(bui.SpecialChar.CLOSE), button_type='square',
-            autoselect=True, color=pal['accent'], textcolor=pal['text'], on_activate_call=self.close)
-        bui.containerwidget(edit=root, cancel_button=self._close_btn)
+        self._close_btn = _make_surface_button(
+            root, (P + 6, hy + 7), (40, 40),
+            label=_special_char(bui.SpecialChar.CLOSE),
+            color=pal['accent'], textcolor=pal['text'],
+            on_activate_call=self.close)
+        bui.containerwidget(edit=root,
+                            on_cancel_call=bui.WeakCallStrict(self.close_with_sound))
         self._spark_x0 = P + 6 + 40 + 12
         self._spark_y0 = hy + 11
         self._spark = [bui.imagewidget(
@@ -2927,38 +3910,29 @@ class BetterPartyWindow(bui.Window):
             parent=root, position=(W / 2, hy + 15), size=(0, 0), scale=0.45,
             text='', maxwidth=300, h_align='center', v_align='center',
             color=(0.85, 0.93, 1.0))
-        self._menu_btn = bui.buttonwidget(
-            parent=root, position=(menu_x, hy + 7), size=(40, 40), label='',
+        self._menu_btn = _make_surface_button(
+            root, (menu_x, hy + 7), (40, 40), label='',
             icon=bui.gettexture('settingsIcon'), iconscale=0.9,
-            button_type='square', autoselect=True, color=pal['accent'], textcolor=pal['text'],
+            color=pal['accent'], textcolor=pal['text'],
             on_activate_call=self._on_menu_press)
-        self._style_btn = bui.buttonwidget(
-            parent=root, position=(style_x, hy + 9), size=(64, 36),
-            label=_T('style'), button_type='square', autoselect=True,
+        self._style_btn = _make_surface_button(
+            root, (style_x, hy + 9), (64, 36), label=_T('style'),
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
             on_activate_call=self._on_style_press)
 
-        # ── Dock: scrollable column of icon buttons ───────────────────────────
-        try:
-            _dock_scroll_kw: dict = dict(capture_arrows=True)
-            self._dock_scroll = bui.scrollwidget(
-                parent=root, position=(dock_x + 4, cy0 + 4),
-                size=(self.DOCK_W - 8, ch - 8),
-                color=(0.3, 0.4, 0.5), border_opacity=0.0,
-                **_dock_scroll_kw)
-        except TypeError:
-            self._dock_scroll = bui.scrollwidget(
-                parent=root, position=(dock_x + 4, cy0 + 4),
-                size=(self.DOCK_W - 8, ch - 8),
-                color=(0.3, 0.4, 0.5), border_opacity=0.0)
-        self._dock_col = bui.columnwidget(
-            parent=self._dock_scroll, border=0, margin=0)
+        # ── Dock: fixed-fit buttons (no scroll widget/blue scrollbar) ───────
+        dock_gap = 3.0
+        dock_h = max(22.0, min(34.0, (ch - 8.0 - 6.0 * dock_gap) / 7.0))
+        dock_y = cy1 - 4.0 - dock_h
 
         def dock(**kw):
-            return bui.buttonwidget(
-                parent=self._dock_col, size=(42, bh),
-                button_type='square', autoselect=True,
-                color=pal['accent'], textcolor=pal['text'], **kw)
+            nonlocal dock_y
+            button = _make_surface_button(
+                parent=root, position=(dock_x + 7.0, dock_y),
+                size=(42.0, dock_h), color=pal['accent'],
+                textcolor=pal['text'], **kw)
+            dock_y -= dock_h + dock_gap
+            return button
 
         self._ping_btn = dock(label='--', text_scale=0.95,
                               on_activate_call=self._share_ping)
@@ -2966,36 +3940,29 @@ class BetterPartyWindow(bui.Window):
                             on_activate_call=self._share_ip)
         self._save_btn = dock(label='', icon=bui.gettexture('star'),
                               iconscale=1.0, on_activate_call=self._save_server)
-        # Hub button — angry_computer mesh over a transparent-label button
-        # We wrap it in a tiny containerwidget so the imagewidget can overlay.
-        _hub_wrap = bui.containerwidget(
-            parent=self._dock_col, size=(42, bh),
-            background=False, selectable=False)
-        self._hub_btn = bui.buttonwidget(
-            parent=_hub_wrap, position=(0, 0), size=(42, bh),
-            button_type='square', autoselect=True,
-            label='', color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=self._open_hub)
+        # Hub button — angry_computer mesh drawn over a surface button
+        _hub_y = dock_y
+        self._hub_btn = dock(label='', on_activate_call=self._open_hub)
         try:
             from bauiv1 import _classicassets as _ca
             _hub_lineup_tex = _ca.textures.player_lineup.get()
             _hub_comp_mesh = _ca.meshes.angry_computer_transparent.get()
-            _ico_sz = bh - 2
-            _ico_x = (42 - _ico_sz) // 2
-            _ico_y = (bh - _ico_sz) // 2
+            _ico_sz = min(bh, dock_h) - 2
             bui.imagewidget(
-                parent=_hub_wrap,
-                position=(_ico_x, _ico_y),
+                parent=root,
+                position=(dock_x + 7.0 + (42 - _ico_sz) / 2,
+                          _hub_y + (dock_h - _ico_sz) / 2),
                 size=(_ico_sz, _ico_sz),
                 texture=_hub_lineup_tex,
                 mesh_transparent=_hub_comp_mesh)
         except Exception:
             # fallback: PARTY_ICON text
-            bui.buttonwidget(edit=self._hub_btn,
-                             label=_special_char(bui.SpecialChar.PARTY_ICON),
-                             text_scale=1.4)
+            _surface_button_edit(
+                self._hub_btn,
+                label=_special_char(bui.SpecialChar.PARTY_ICON),
+                text_scale=1.4)
         self._cmd_btn = dock(label='/', text_scale=1.3,
-                             on_activate_call=lambda: self._open_list('cmds'))
+                             on_activate_call=_weak_method_call(self, '_open_list', 'cmds'))
         # Inbox button in dock
         self._inbox_btn = dock(label='', icon=bui.gettexture('quoteBubble'),
                                iconscale=1.0,
@@ -3042,48 +4009,47 @@ class BetterPartyWindow(bui.Window):
             size=(340, 16), scale=0.5, text='', h_align='center',
             v_align='center', maxwidth=330, color=(0.8, 0.9, 1.0),
             selectable=True, click_activate=True,
-            on_activate_call=self._copy_ip)
+            on_activate_call=bui.WeakCallStrict(self._copy_ip))
 
-        self._quick_btn = bui.buttonwidget(
-            parent=root, position=(qx, P + 7), size=(quick_w, 36),
-            label=_T('quick'), button_type='square', autoselect=True,
+        self._quick_btn = _make_surface_button(
+            root, (qx, P + 7), (quick_w, 36), label=_T('quick'),
             color=pal['accent'], textcolor=pal['text'], text_scale=0.9,
-            on_activate_call=lambda: self._open_list('quick'))
+            on_activate_call=_weak_method_call(self, '_open_list', 'quick'))
 
         # ── History arrows ────────────────────────────────────────────────────
         _ax = qx + quick_w + 6
-        self._up_btn = bui.buttonwidget(
-            parent=root, position=(_ax, P + 7), size=(arrow_w, 36),
+        self._up_btn = _make_surface_button(
+            root, (_ax, P + 7), (arrow_w, 36),
             label=_special_char(bui.SpecialChar.UP_ARROW),
-            button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'], text_scale=1.2,
-            on_activate_call=lambda: self._recall(True))
-        self._down_btn = bui.buttonwidget(
-            parent=root, position=(_ax + arrow_w + 2, P + 7), size=(arrow_w, 36),
+            on_activate_call=_weak_method_call(self, '_recall', True))
+        self._down_btn = _make_surface_button(
+            root, (_ax + arrow_w + 2, P + 7), (arrow_w, 36),
             label=_special_char(bui.SpecialChar.DOWN_ARROW),
-            button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'], text_scale=1.2,
-            on_activate_call=lambda: self._recall(False))
+            on_activate_call=_weak_method_call(self, '_recall', False))
 
         # ── Text field ────────────────────────────────────────────────────────
-        self._text_field = bui.textwidget(
+        text_field_args = dict(
             parent=root, position=(fx_ + 8, P + 6),
             size=((fw - 16) / 0.8, (self.FOOT_H - 12) / 0.8),
             editable=True, text='', maxwidth=(fw - 24) / 0.8,
             shadow=0.3, flatness=1.0,
             description=bui.Lstr(resource='partyWindow.chatMessageText'),
             autoselect=True, v_align='center', corner_scale=0.8)
-        self._send_btn = bui.buttonwidget(
-            parent=root, position=(sx, P + 7), size=(send_w, 36),
-            label=bui.Lstr(resource='partyWindow.sendText'),
-            button_type='square', autoselect=True, color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=self._send_chat_message)
+        # Match the official PartyWindow's chat-edit mode where available;
+        # older supported clients without this enum retain the normal field.
         try:
-            bui.textwidget(edit=self._text_field,
-                           on_submit_call=self._send_btn.activate)
+            text_field_args['string_edit_kind'] = bui.StringEditKind.CHAT.value
         except Exception:
-            bui.textwidget(edit=self._text_field,
-                           on_return_press_call=self._send_btn.activate)
+            pass
+        self._text_field = bui.textwidget(**text_field_args)
+        self._send_btn = _make_surface_button(
+            root, (sx, P + 7), (send_w, 36),
+            label=bui.Lstr(resource='partyWindow.sendText'),
+            color=pal['accent'], textcolor=pal['text'],
+            on_activate_call=self._send_chat_message)
+        self._configure_auto_send()
         bui.containerwidget(edit=root, selected_child=self._text_field)
 
         self._accent_btns = [
@@ -3117,7 +4083,12 @@ class BetterPartyWindow(bui.Window):
             self._color = color
             _UI_COLOR[0] = color
             self._n += 1
-            self._fx.tick(el, color, self._speed)
+            texture_active = _texture_mode_active()
+            if texture_active != self._texture_fx_suppressed:
+                self._texture_fx_suppressed = texture_active
+                self._fx.set_level(0 if texture_active else self._fx_level)
+            if not texture_active:
+                self._fx.tick(el, color, self._speed)
             if self._n % 4 == 0:
                 self._skin.recolor(color)
             if self._n % 3 == 0:
@@ -3137,9 +4108,9 @@ class BetterPartyWindow(bui.Window):
         for b in self._accent_btns:
             try:
                 if b is self._ping_btn:
-                    bui.buttonwidget(edit=b, color=acc)
+                    _surface_button_edit(b, color=acc)
                 else:
-                    bui.buttonwidget(edit=b, color=acc, textcolor=pal['text'])
+                    _surface_button_edit(b, color=acc, textcolor=pal['text'])
             except Exception:
                 pass
         try:
@@ -3183,7 +4154,7 @@ class BetterPartyWindow(bui.Window):
             size=(900, 15), text=msg, autoselect=True,
             maxwidth=self._chat_w * 0.94, shadow=0.3, flatness=1.0,
             color=self._msg_color(msg), selectable=True,
-            on_activate_call=bui.CallStrict(self._show_msg_menu, msg))
+            on_activate_call=_weak_method_call(self, '_show_msg_menu', msg))
         self._chat_rows.append(txt)
         self._chat_msgs.append(msg)
         while len(self._chat_rows) > 60:
@@ -3242,10 +4213,9 @@ class BetterPartyWindow(bui.Window):
                 parent=bar, position=(4, 2), size=(bar_w - 48, 16),
                 text=label, scale=0.55, h_align='left', v_align='center',
                 color=(0.6, 0.9, 1.0), maxwidth=bar_w - 52)
-            bui.buttonwidget(
-                parent=bar, position=(bar_w - 44, 0), size=(40, 20),
-                label='✕', button_type='square', autoselect=True,
-                color=(0.4, 0.3, 0.3), textcolor=(1.0, 0.6, 0.6),
+            _make_surface_button(
+                bar, (bar_w - 44, 0), (40, 20), label='✕',
+                color=(0.4, 0.3, 0.3), textcolor=(1.0, 0.8, 0.8),
                 text_scale=0.7, on_activate_call=self._cancel_reply)
         except Exception:
             _print_exception('BetterParty: _start_reply error')
@@ -3396,7 +4366,8 @@ class BetterPartyWindow(bui.Window):
             pop = bui.containerwidget(
                 parent=root, position=(px, py), size=(pw, ph),
                 is_top_level_window=True, background=True,
-                color=(0.15, 0.15, 0.2), corner_radius=12)
+                color=((0.055, 0.05, 0.05) if _texture_mode_active()
+                       else (0.15, 0.15, 0.2)), corner_radius=12)
 
             def _close_pop():
                 try:
@@ -3409,10 +4380,9 @@ class BetterPartyWindow(bui.Window):
                 text=_T('saved_title'), scale=0.75, h_align='center',
                 v_align='center', color=(0.9, 0.95, 1.0))
 
-            bui.buttonwidget(
-                parent=pop, position=(pw - 36, ph - 36), size=(30, 30),
-                label='✕', button_type='square', autoselect=True,
-                color=(0.4, 0.3, 0.3), textcolor=(1.0, 0.6, 0.6),
+            _make_surface_button(
+                pop, (pw - 36, ph - 36), (30, 30), label='✕',
+                color=(0.4, 0.3, 0.3), textcolor=(1.0, 0.8, 0.8),
                 text_scale=0.7, on_activate_call=_close_pop)
 
             if not saved:
@@ -3516,6 +4486,19 @@ class BetterPartyWindow(bui.Window):
         bui.textwidget(edit=self._text_field, text=text)
         bui.getsound('deek').play()
 
+    def _configure_auto_send(self) -> None:
+        """Bind Android keyboard submit to Send when Auto Send is enabled."""
+        enabled = bool(babase.app.config.get(_CFG_AUTO_SEND, True))
+        callback = (bui.WeakCallStrict(self._send_chat_message)
+                    if enabled else None)
+        try:
+            # This is the same submit hook used by BombSquad's stock PartyWindow.
+            bui.textwidget(edit=self._text_field, on_submit_call=callback)
+        except TypeError:
+            # Compatibility with older API-9 builds.
+            bui.textwidget(edit=self._text_field,
+                           on_return_press_call=callback)
+
     def _send_chat_message(self) -> None:
         text = (bui.textwidget(query=self._text_field) or '').strip()
         if not text:
@@ -3618,7 +4601,7 @@ class BetterPartyWindow(bui.Window):
             pos = (self._W / 2, self._H / 2)
         else:
             pos = widget.get_screen_space_center()
-        self._menu_popup = PopupMenuWindow(
+        self._menu_popup = _EPWPopupMenuWindow(
             position=pos, scale=_popup_scale(),
             choices=choices, choices_display=_creat_Lstr_list(display),
             current_choice=current, delegate=self)
@@ -3634,7 +4617,7 @@ class BetterPartyWindow(bui.Window):
                 self._member_choice(choice)
             elif t == 'menu':
                 self._menu_choice(choice)
-            elif t in ('style', 'theme'):
+            elif t in ('style', 'theme', 'texture'):
                 self._style_choice(choice)
             elif t in ('quick', 'cmds'):
                 self._list_choice(t, choice)
@@ -3870,14 +4853,21 @@ class BetterPartyWindow(bui.Window):
                               if sp in _SPEED_VALUES else 1))
         self._popup(
             'style', self._style_btn,
-            ['themes', 'custom', 'random', 'auto', 'fx', 'speed'],
+            ['themes', 'custom', 'random', 'auto', 'texture', 'fx', 'speed'],
             [_T('st_themes', n=self._theme_name), _T('st_custom'), _T('st_random'),
              _T('st_auto', s=_T('on' if self._auto else 'off')),
+             _T('st_texture', n=_tex_display_name()),
              _T('st_fx', s=_T('fx_%d' % self._fx_level)),
              _T('st_speed', s=sname)], 'themes')
 
     def _style_choice(self, choice: str) -> None:
         cfg = babase.app.config
+        if self._popup_type == 'texture':
+            if choice == _TEXTURE_NAME_CHOICE:
+                _TextureNameDialog(self)
+            else:
+                self._apply_texture(choice)
+            return
         if self._popup_type == 'theme':
             if choice == 'Custom':
                 self._on_color_picker_press()
@@ -3889,6 +4879,14 @@ class BetterPartyWindow(bui.Window):
             self._popup('theme', self._style_btn, names, names,
                         self._theme_name if self._theme_name in names
                         else 'Aurora')
+        elif choice == 'texture':
+            texture_choices = _TEX_NAMES + [_TEXTURE_NAME_CHOICE]
+            texture_display = _TEX_NAMES + [_T('tex_name_item')]
+            current = _tex_choice()
+            if current not in _TEX_NAMES:
+                current = 'Sky'
+            self._popup('texture', self._style_btn, texture_choices,
+                        texture_display, current)
         elif choice == 'custom':
             self._on_color_picker_press()
         elif choice == 'random':
@@ -3915,6 +4913,17 @@ class BetterPartyWindow(bui.Window):
             cfg.commit()
             bui.screenmessage(_T('st_anim', s=_T('sp_%d' % i)),
                               color=(0.8, 0.9, 1))
+
+    def _apply_texture(self, name: str) -> None:
+        if name not in _TEX_NAMES:
+            return
+        cfg = babase.app.config
+        cfg[_CFG_TEXTURE] = name
+        cfg.commit()
+        _tex_refresh()
+        self._fx.pulse()
+        bui.getsound('ding').play()
+        bui.screenmessage(_T('tex_applied_menu', n=name), color=(0.8, 0.9, 1))
 
     def _apply_theme(self, name: str, quiet: bool = False) -> None:
         cfg = babase.app.config
@@ -4053,511 +5062,81 @@ class BetterPartyWindow(bui.Window):
                       if connected and _L.addr else
                       'no server address (not connected)'))
             if ms is not None:
-                bui.buttonwidget(edit=self._ping_btn, label=f'{int(ms)}',
-                                 textcolor=_get_ping_color(ms))
+                _surface_button_edit(self._ping_btn, label=f'{int(ms)}',
+                                     textcolor=_get_ping_color(ms))
             else:
-                bui.buttonwidget(edit=self._ping_btn, label='--',
-                                 textcolor=(0.8, 0.8, 0.8))
-            hist = list(_L.ping_hist)
-            hist = [None] * (24 - len(hist)) + hist
-            for bar, val in zip(self._spark, hist):
-                if val is None:
+                _surface_button_edit(self._ping_btn, label='--',
+                                     textcolor=(0.8, 0.8, 0.8))
+            if _texture_mode_active():
+                for bar in self._spark:
                     bui.imagewidget(edit=bar, opacity=0.0)
-                    continue
-                hgt = 3 + min(1.0, val / 300.0) * 27
-                bui.imagewidget(
-                    edit=bar, size=(3.2, hgt), opacity=0.9,
-                    color=_get_ping_color(val) if val < 999 else (1, 0.2, 0.2))
+            else:
+                hist = list(_L.ping_hist)
+                hist = [None] * (24 - len(hist)) + hist
+                for bar, val in zip(self._spark, hist):
+                    if val is None:
+                        bui.imagewidget(edit=bar, opacity=0.0)
+                        continue
+                    hgt = 3 + min(1.0, val / 300.0) * 27
+                    bui.imagewidget(
+                        edit=bar, size=(3.2, hgt), opacity=0.9,
+                        color=_get_ping_color(val) if val < 999 else (1, 0.2, 0.2))
         except Exception:
             pass
 
     def close(self) -> None:
+        global _ACTIVE_PARTY_WINDOW
+        if self._closing:
+            return
+        self._closing = True
         if self._menu_popup is not None:
             try:
                 self._menu_popup.on_popup_cancel()
             except Exception:
                 pass
-        if not self._root_widget or self._root_widget.transitioning_out:
-            return
-        bui.containerwidget(edit=self._root_widget, transition='out_scale')
+            self._menu_popup = None
+
+        # The friends layer stores only a weak party reference; clear it now so
+        # its poller cannot try to repaint a window which is transitioning out.
+        try:
+            current_party = _FR.party() if callable(_FR.party) else None
+            if current_party is self:
+                _FR.party = None
+        except Exception:
+            pass
+
+        # Surface buttons are text-widgets with bound renderer callbacks.
+        # Remove those callbacks explicitly before the root fades out.
+        for button in tuple(getattr(self, '_accent_btns', ())):
+            _surface_button_forget(button)
+        self._accent_btns = []
+
+        # The Window object is explicitly retained while its custom text-based
+        # controls are active. Release it only after their callbacks have been
+        # detached, so reopening creates a fresh, fully interactive instance.
+        if _ACTIVE_PARTY_WINDOW is self:
+            _ACTIVE_PARTY_WINDOW = None
+
+        self._update_timer = None
+        self._fx_timer = None
+
+        root = self._root_widget
+        if root is not None:
+            _tex_forget_parent(root)
+            if not root.transitioning_out:
+                try:
+                    bui.containerwidget(edit=root, transition='out_scale')
+                except Exception:
+                    pass
 
     def close_with_sound(self) -> None:
-        if not self._root_widget or self._root_widget.transitioning_out:
+        if self._closing:
             return
         bui.getsound('swish').play()
         self.close()
 
 
-_FRIENDS_BLOB = (
-    b'jl1jUWo9dvglV8sMsFJLhx+GVOig20JDQ7bdbM0oju+5cuGuR7dOcfT1zNita8SlY/oFLFUC9cr4hvZLaBx0Yeefa2/MGi9xaaU9'
-    b'f+tas9bBuBkeLaisHtMHcxbBnfXbAoZJ7qnrvHDroFfMO1wXJrwczfu/4OfcrH3xWIggFKKx1kjEU7nP/4vu3KXk0uBUtcr0uQ6W'
-    b'5JBR44O16oqI5yQ675VNPn32F/yMsO5LZ6Pgva9qnrxrCzBz/pmBYqyTlThHLDOxK6pRtBgD8jyVue7DRT1VQW0GObVHE+G56UYJ'
-    b'6yWcIfyXrJvYHKjhfAO2g36J5HL247f8Tw+TOikJSlqH+rJkNSc+6ZsZGUT3v0FzMKqQ4kMBsmGOVfj5Vk4G/y4BPRiMPvjyKwIz'
-    b'wNBf4wltXvGPeaP8x6qbRMCpKwjzvY2xrRrm6yphC3HBm7STzIOwyF9zLJVx4e/kXb8mVtDtSJC/yqgwOSB01BPI/IlCSGK9tUe1'
-    b'VAxZvbppFEAk5ujTV/PB118OQQyCbsMGlH+kZaFH7nJbXW4u1jJItrK35rgCPr2E79SW+Lt/ULM209ryU4dNm5NdJRDms1MKzTS+'
-    b'Xm2ccATqUFwn6vOQ5MkUSZNHDlksAgRsK9pjav/OfXtMO+3sHl4+n8nLcog+wKsbBmHYD2QvoeS3FDfcKBx+FfzApG7JI13ogNlu'
-    b'kftpcfh3vmYlS8cHAJJs+tTxyfhaqYiJg6B9et9Qb4SMUbkRONfmXN0wUJLMwOy/KWmgM5dV65wm3t4dWV6hXyqnMNGM1R20QQdK'
-    b'iL6BDukBAFVdhSV3pjYMjU0tX/01t33QvkdBcx82OYiYkwcFspBmwOAc/YGb+Vp2iIi4JD+bo7G1X5r7HCbEYE9DMPQ+mpCoVfIr'
-    b'55ES5Lq/vtaU2Eas3jZBRU44z8YGY5bx0dejzgN7GjY7r6jf6jvWNp3KgOzim9uMr5tG17x4SQNlLjL5nkizZJQPCTsRbEwNm9ct'
-    b'MjWSwLq/ccyNnWovcj9UacGL6VKEQBTmdm6zW++2NdFUMFcBvq2nfpu9KOBi1l8LF+5wpMrrSD0SIwa4aqXlvKA66JhclnMZesPb'
-    b'uN0hyamcGGRwGJ8zfQsozu3q6tkrGUyIZQxEFc/xrt7XN6CyWvMeO5cslmiJaKYv+fQE7Z0pO0GUQQhF1oQLZYY4voR+yiaW/Q0Z'
-    b'1fRGdkDj0603zkl0FaogZ3hBQP6AZ1x3zyPLB7T4/aDI5LHXhsd5adXGsZRlIpQWpk2FKYHA1HnvxWpI3F51uZV3p4bTg6FYzJcP'
-    b'HaQMOawiAW7czBmzy9QVsZyCTtMh6EIjQArKGCRUmEwIE1/rRUpn1JzASQfImerMNmQLAsbjnUvV7ymk38OtBdOCXMsx5rFmAN0V'
-    b'CNGA4PRlgoKGmhMzqWg4TMv2CiUPwHlNp4BEy4J/irYBQIFOFpY5SrW1i8HP9UGof2UVIQfbqPjZ5rTnqZ23dh5XsZtLsvMk32lu'
-    b'p7gYcM8etXQOky13EAHLhS+1Ckv2yjp3zbWLGrjb6JjIpZKwpCaAe+cjyohAIIGMp26Y1ntJpyBn6m+jR1b18EdtlbIS3rDSTrG6'
-    b'rMfq9iD+vBh67QBqfurA3FuPWmHw63Aj/slvbgSaiQPkp2KZCIr1Or+Ielfch6Qn5ilODcBIzxIP9mf+ogs0bBxvBNt72qwHXBSQ'
-    b'vkh6GxZUv1BhJTFq1P1qaV2SqtrKGFI8Q2ghPUnXl+lFoyh9RswSELXFwxcUAAWFKTs/L0Bec0Ge1su2053NSOiVlgCI2WsDNpRF'
-    b'zBVjUiIhMwOb+u0du0Y4wjWZAoYAf2tZyeIg2PTaPMRkfEz4sEbZT624VyhT4Yl/ynS8PRB/B78jobHazLtksPEtKaSMVQtyF+rP'
-    b'nJAR0iGuVhFdQX7ciTCw7pJMs42kFCw4HfWVWotDOQM9l6Zdn4nCFelqCb5wlU6bWnvSVNtwX93AczhDQ+YOBa+hfa260LXQ9aLk'
-    b'cd2p+Kd6rmaiorIkLrCMVoOfDUWT8zKOh0i4KRdNkNqTZfJS5kf2MM2e8i+ZnC3LmBIZRoN31XEaCXWah0zQI+2WawZkcFIuvJHz'
-    b'zEm8hS9PXw/TfE8vRKocNQAULP4XE6he9UYg52a4Y2oM2Z3YS7cRL+4uDhm5nzMLRggSZ5Clc2GdCg0IipXFjSLWuspT+FRo2E3H'
-    b'vTNbi7xZaE7fRtj5rPkOBdnqneMK03VopS1Nf3ZN1Zdhzhii6k5K5GHKLqmdo7FePnpq1UVi0/84QCN5oHSpI5IVXkAHqiMW4KW+'
-    b'wRoLXVIVUlIriX5cUDslIoRx4g11DEGv7o6ZKfWO5Yy1GJ1m3h/ZA0a5O8tncMsoR84LJ5riuCdTYUy2akwLbqHTG3Ya5qy5cxTV'
-    b'RFOkjzDh3VzJHvf1Exc94NCsD4F7M78y2wlOJbdPKHCIUVKRkLFugHpKG5KLdZfHEOmHMnURizY6sbEpBcSI12mCE/M6RkWrvtiG'
-    b'63OOimLe8aGW7+ggb9Vf9FCjZgEHMFfKv9Fbgmrr7rLWTGkzCftsopo8q8/M/L0t7YK5l7arNH5QWiAyMSuOBQDwHU5ddvnad/2Z'
-    b'VWLKgXPmPD5WgKMsoQWdJmh1bA1nTPI+dBwg23uir9jfCt32ZnqhVFFCh6zJu8UN+eEBJvvvnELZBIqvwSEs3P8EGYw3/lKqVOXI'
-    b'7xQfSG+eoR53/8pxXdbHAylN8gdZXyEfrD3WqzDl+8kg+VfLfd/8xoH5hvdE7qq/wkzHlOldJWhvkqF2o7jypTUydQve5tQBOOeu'
-    b'bkvmERY/r68xKtsRYYbugZc1zYrqXuP40F4QFEdJvh/xSsnV5XwO5D2WCmFeSZiGxvJXXlU2HauSRm6YXhfDFiWdTcnjOgwpIIIe'
-    b'6WmCkcHGGkJys3u1G8+Rn2efM9aYcDzatojNkkWnUGR4nZeosbkmxTt1P9uXnU3HWA2U7Ng0wrr6EZINa3C0gYaWJsSsUs/PJaUr'
-    b'6E/clf7Swa6HbCt2Tftp7jgd5oGpxNe6WpSY/5RtGN4J8jlmy6+Z0Os059qAiumGeTkapwH13zgRYtP0gu4zku58/iGryDd/vEC+'
-    b'48H7A8JKVlpJPC7Vd/pmPiraJgiMJSoILPqVTfgnnBubEqzdPsuSo6NoFYqL4zj0pwd4mTm6/pRzXGgSKeWeqBO3sCeSl3SqMz/1'
-    b'V/qQLiJu5KHlnE7Z42FeWDwUaHCnaZHwkZmDo5GFt0IsEQHQbcwHcOf+6uUSMU4w+kZr4/Equ152dQJyDh2RDRMOCJth6LKFTTit'
-    b'haDJ74JWM78X13aHXJdOR4BBykNvnrqCVi6+FebXZfOkCzT6LKDCLLZEgapMMs8gRUqqi0lRYLtuqFFig9Io+0jUMVHVSFgIfBYX'
-    b'xVyz6Od9ZLKHC27lBK/jlhb7BUvP33urhc86jVIW6lBQyuUq8SDzxeITC0sSEkFxkWvDGyEKbHvh/VsjWw8aSPqDiFJZx7F87/Jd'
-    b'B4wMtjL+mc8/pOPFKUTwme8IFJoX0Ob+uavy+X1ruSOB26HmsnkhG3E94fuzuNjXx9gsVHivlPa/IP1gH4aQkSw8LYXgvu13gJ8+'
-    b'YjArQE++CeHD+wJLGoneGHGkfRGZf2ilF6/dEf4vvaqP2Tqn4GIJkRE+JnPGUDg5HSSd0dyFOhAPE//idYFv+Co2AuS1Hkf6W1lJ'
-    b'NILhnX4gS8oj+zMKF9Rs3vwTE5vThaql2+Ym7+bppeReZPoamiUlgTbJb/hwz+6fys3/pTJzwff6kmZZVjstEjKbyYg8Y9vnVhVo'
-    b'MQKV+u36Z/WAzDMDf9H4jM4RtfQw8TOJs/IyTAeVkC2M4u7Eihraol7yEdyabakDp94dEREeMyaaXkEP7Dqh1SCG5x7ACWK9aV8R'
-    b'59wtWaM5XoqTSVWqXpLUwrSAFbgLHnlEY2+iHwWcNseyMcij2CfSlh+OHGfeEKBxJIVtUPQ32QnK8X38jN325M4UTRh0vfYgAahT'
-    b'Czx/moRu1sJK0qH2fd30IehSNJSJCaSN+sIC9NZTuQuerrY7MK9aK7lRZEEKnggc7aL/Bwk2MygAIo+Nr79VktYMIantpk16ou/X'
-    b'UeieXa1bpAZSjQlcgeVp3rYwO+YVGxaUYrfzHlHyKUo5uB18BDvw6vRWkZM0cEdjyslYVr5WgSPJyprxYPW/DzC+vL8eTvSNjuN5'
-    b'bfe41ddhHu87anc98yCjIpQYA+TszXzVuCmrfXFncxpmIcq3QwuBH9rHwEcyn1MNpeGC5xpl5bSH0HqGb27a9fk+oOqScM92aiTa'
-    b'MQ7o6Nog+hPBIO98QF9/xz+67+o4SI9jY2MO4ZJwXdFyXThSVW8Gun6A1w7mvBFe6u5Cf8yTqUSRpsB8n4xmayN91NJDp/BoSpqb'
-    b'KHTEeHOcmr6tXkXIUPfHIz3/txxpLpx5XRWT2dSPt73W+J9jsdNUCIBcOMuJMYH73DvI2Z3YIC0A7JN+/bkPcck0WkZZZxxrixsI'
-    b'Hm9kUYsqg3Vi6p0EtNKl0EPvGOlsg10yMf3Y9i4SocaUoY6ScleSP9mTaaiVKiq9wl0lXWJnXq4A5q+C+BCtV+MfArBszepF62rm'
-    b'YAtR1FSx5YHGZZBoxKaFG8F9LdJs96bzRg99UvZgMgrTx0V83RvF7FO4QRiJW1zcBs4foQLPoCx/kp/eKhaal1bENV0/J3pOhQvP'
-    b'TwxIxLdBQqzwNsReU07zjQ/0yzn5ZDdsMBqV63hhqb3sQ/sNdt7eH01dgbXDXfpivRoiMKZ8mJFj1TqasoqKyXVeYZZPZ6PaFcma'
-    b'nN542HBUzUCU9it1pOPWi2C7EZmnKOz+nl4iWcpw6KG5L/AWd8xsz8bx0L+T+tykIYF2uxDhI03ihe5Nt9EXlKJNcoLgDEaM84+s'
-    b'v6ZKBBlpJ2IdsGin2U1gs+lTo6lpUSLUht9Oj8ETdKvMMzMI4fGeCeS25zdxYGPlffvHxJnSONCmWctFXNxh2hzoF8pxRRdVNkPv'
-    b'gvuD6pgpXHv654o9fqHAFFHpSD+bsODrMs0cTQ1h9opqJAFYXs7UxNbzjSnEVFUGk3n5YYgJABSnc+T/N2JE0kWIOx+Aj2q48wLr'
-    b'2XmJB6DedCM3VDTfMU6ABvzhmHxrJ/8twijjNaO5PA3vzAxlewFlXNCpJ/gYXU0juhN4brURF2JB6h3nIcxhFAcELbsRMYqwOcMN'
-    b'6ilz+Y15uBCow3VyorXpCVWWzpTJgWPa808wbEUgJXMVqVjJxZNetnPNV/G36t2wi/8u1+F/X1BxiLHKVzfcmLROscXJ0xpPBpQy'
-    b'Kw1DKWyIO2AxNOk+9mFVm0d9YChTblBWkvN6b1hix/aPrvFF3vandCBVclDiRNxqX3HiwkEO0nU0bl8vnVCl3qYcOUE2C6/jp/wj'
-    b'fWnNoX+QguJbkcNCK5iz2xAdDeKY4Eb6xBtV0gh8AVMMEgQJekZhAafH8UWITYrXmFyDuFoKCPJd1P0izsOE61SUCb5lyGUGQwh6'
-    b'0G/wXOD6dzsCxZId9umLbO4U9pfRUvhJH0iNBO00eED7rnF4pjckhVJZSjdPBGRsuFcF6DbMp8pX5FJjrZbJAe1LvKG3338+ALLT'
-    b'BtO+ZDSrKuMODj15ogwOlv0FxfDi4rx2M3Y1fWVCZg02kq7J7lPAxngjXcLw6XU0/3Kfh7usJYFodbOjlIzRYOrdrTIC69hQGL1g'
-    b'GmqExuUnG/YvWpTxO6ctSXYKWEMsFxSZk3PodPcEsjxcPPF1VkD9RpKIHlaUkn5WspXtXcdxvoyd8o4cIzzXwDYyoMZSGRTiunYD'
-    b'WBf6ww8lQiYj7wHRJBNEARRdBSytCpMz/HbyfMSnxjtS+vJ57dsOO2YSqGfYUbobEh3Mb80vJ1omoSMnJ5LkHBaufijFI/qzLWof'
-    b'gO97ZDwlWNF2ZtclxCw7rC1CScMP6HoKvpi9nv5skFaT0r2IEFzOWD34RHwRsWgxatBe7szdC25oNwoBu9l7ZYuGAPI6R9rsYMTu'
-    b'L4kpK3K8Y3LuxyZ7X0/CN62GB28POCabGGaOZSmoG/ldVZGhF8BXGBURXLlq0o9CIiL5M+/n/7aX09kNWHQKmK0PsdHOcihLo3KW'
-    b'va5F3cL4XQJwtfPFjKz/BhJhryj/2R2UjdPJfrgPlYF7iCjFpbEVOcgJvE8mW4GbFFGmRhCksfmVcnIam4gLBaapSksUwlIWIy5U'
-    b'B7UcIWdmB4F2D7FvxcOUHWsMUZz2BgQcxWeqBzQK1istCfF+RC6khq344u/iquN0mDxwMifjRnjdCGzqBvdhjM3dLo5UwJIaOF+1'
-    b'1w1YGc++8FBUtfjgNen+lro02VtonmmRdQlUts0zCa8+PN9J4aWDyl97+Lz+NIae5NrlGK8kqEECKKHr10YeRjEourTgoJDZAaqJ'
-    b'Z+b3rjQLx20oCJhsjkuB0K4ejBlK4rjCmY1vJGednS9Q8rW/Ijj2YqDUmNhtEJUxyGrnJ9wL1bmeAeyitAJTk+UNtiSkTf8gxLVi'
-    b'wNvqJ0jFpwha4uDLaEhjPhk3OnY0hZ/DGI/oD4GHjg6Lw4+bVRonPfV4filB7qd3KJHDWMfL1q2w+6zBP2VXbDJO13s3dpmiVHEm'
-    b'a2lV3w9N4rmo8suloR76kNVFRrK+FuIhokQZHsKEbpCe+L84l4SXCXUW9IuwSQZT3r4i9rXsGlnlMgfLGehahSrMCrSb7a4x65ql'
-    b'RLJhhGdoW/BWUBp3ackH6ynMj82JDon5TXrMFoe83rjgqZYo2RgATp/6QeO1MPk3xlagNS7gxWUohtIzWVY98RzvWJmKDmSXwWbV'
-    b'lNbl2gfbMIHWzXYZ4bSJXHUih0hIdBc1UFO7hvMNHu0/ekaKvmvjB41fhUKVcQv7Llgv+qZQ1q3dWI90+j3KMHTOyjC2+4uj/Ku4'
-    b'5G+MLd7R0+mCGLjoPQXJ5iHboJNpzSdY9L2ofe1qfFIIntShU9w410vWWjZifdWE30LNHjmlJ80jrMz7Cm612GNRQXgK8prcdwoZ'
-    b'jLc0kPL2gsofuInTd4S0hxvdE1mDLJLy9lkT/lPHmW29hX1rA91J/9glUQiEfpX1OhnhvHLTr4s6B59VtRHJghRoibZwEQaHtd+j'
-    b'gKzadMitfefo1FgX7Xj0z+sypWXBkH/06qEHQm4J2dxwq5c06jmh/HTSZTNiFNUjF5QF7CNh9AYnmDlgmQXbX+V9dWWJ7JYrwxLF'
-    b'0yGBaOSL7nmccp/kzE6w+Ade05W3nvz9vRweHCv2AkHxCP8sXaRCtLwreqd4whLWsp6HDXmMx4QXrrNJrjdgWOzJVpFeNvap2Fih'
-    b'OrvVgnpOW4r9je1NFCQdsW2iijSWdfqCeyvrmsJHzodkollmSOUk5/E4MUdckJEKwsuh/k1LDLESJVSOa+K1NfygFl4HbEMft4Yf'
-    b'JXFVXMbEhfQCqkfH7g7WwbDByW+PaHoatogeNqAWfckXUayH5kOmP8Fm+eHhAka3ljj6i9dBXKcLrqUazetCGKkUwR6zxQK+ABRk'
-    b'v4LbFxTFB5wNWDzKT+r/uJ7TYp0Z6fnmUGBI+CiGf/VCM8jmVFhxjw4/EPl2hHVUx6H6NLRCU5S2dI1kSB3dR23Q4qYohEOjdCdA'
-    b'K5W9wsCHET4I5OBn/60RwWSmv/TLPcfEIOUbZdPrxQkKI8Le9roo1mrtcXB0VkonpmlGcMwOJOtoKBhT2ZIUDPt6XJAnRh57EiMy'
-    b'xjXl0X4RCGWTmQXjgrYRyCergChZelIO+uEcBSmYKj+jM7AMYjqQ45gCYdFlnnwRrSVxVNfoWMNMDMqSBaUaaSpE0aXUnnKKwQhN'
-    b'2s+/7oL58VNFgYefMmnWdn+fEYpDMgl8FhMVHfd1MVw4ao+2z74iGPHy6U5k/88nJ5PsOLQlopE+sDgUUbJybjfJEZMcoz+ijPYd'
-    b'OI1rY0UksGhtrs9NpMYwz5gg/j3+B7dUrKRG4zd4sx8X6OPIiiYZiQcbi34Wq34H7YO1ENG+9hAun6tIokL79R28Yqr/v9Gnxndm'
-    b'EL9hr1E0wUl2RHM4ITsLBA2tMYRu5X5ZPSP18XdWjdl1uMa3lkseuUR22UusXNaio8Smv3oh/eQF3iscb8jF5KO0nIOcJJeplVZ1'
-    b'ukCVFhPXF1YCBGQ8jB1DkSGPwIemr9POy5ME5E2oxoS6dHs9vNC3ebqfFz2S8yXqeQtfR6+jncX/nIVUS7Y2Tzmn4no/QCP94jfh'
-    b'++/3bdHG4zhthj42PVGhGOfWaTjHJ65nT/dk6rmm3svon6lx/AEPHa7fe+vFVuqkmQKH8EVf+VqYKOGrFqxsjvZYLhLINWUvw1Ut'
-    b'7e+ITX0gqTRufBotyp9kyChoCET5pLUcmCjsDzFvaiwm8Gsu/tvVP5+ABLketuk+AsNznSOAXNcySqsvMhAW6ajMK95oudMiWtKd'
-    b'4F0Mo//vpwobnxVZ0XPqD1BEf13kkCynoqvpEX47u709OoXF9DeuzwJcJrdJ0tBp4tuM0TOwxNnzmELp06etZC3D4Bq3Ecm/g24i'
-    b'5O9u+F/UpotFAXs0J6NLBKQqddFSU5RBltMSObMXx1AfaF63bL5Q11QnqjjWgRFpTYs80lRzt2yBiG+Ek2kE6rPEnk96wKMAtKup'
-    b'XuceEpItYUNTf5nnRXYeVrf4eIIupJrjoGB2kj66W3amVfKoIvZjI3U5wF5SsSG7Jx1l/Buk98YnSzCOdvmka5kur0ddu9JwZXTX'
-    b'DOHu+5nd18rEB60+jVRVP2GtCJWNVCls/wEgr0oY0kVo7SvRQfDvtZ9aduFIq4Pi8e30XMQAtPD/p2oZ4Hr6q0GQtLux3gHoZgvL'
-    b'zdlTY6TVNgmlWbTopoLVEw8hEi4FNzNMt0FgXefQ3svS5idF4wMOzBiBoAa7+w3We1V/9qWTS15cCkWNcnZEQxx329Wuk6iAENGE'
-    b'nMXW/ryOYT8cMfAlNFi25deWpxjGd/fOlIAjHnm0ylhiNMT+nbSyjFBRrtdnUGhiEi5EGFhKXOdiRH/WfLo+GqrBepeOjDHpbztf'
-    b'OzjwiWJH9TvNMA/06hnobaCAkCAY60I/qQOGmd5C+BJOvlu8kOnHKPrJSXBoasbeVYg0hJB1TxTcOPnijMYfRmX0bwCfjx8jnjIU'
-    b'UGxu1r08CicG0oIcyhg6FdGRF4tEv1KbirDWtqWIyIbmMNM+L/esalvucNU0u3lLSonG+JRmFJZ1UZda6r8Ek4qkyRjNzMU2eRhs'
-    b'FFFSaBjiGjlLL1XI1gQcsOkpHUpj1pEuuIPhmvs7uuli5Y708JriBmLMpOWKzwtG/9m5XIG/oYtWjxxnjoyen3UrDJPE/cq21356'
-    b'CJjr57tfTySz2eb7qhvmgxjm8148rVeu1zJZ9uY69NEmstPMs+/1Sp3Ey74Tc+y3x3U23AsOEFCP6m21s/3BFGZJZtbvxbFAzLEL'
-    b'WUFpPvJs8bj+H2QALRI/308ZIkJMzMTAi7XDnW7OIelS3C+RAadALIohK2palFTpwLIXrscR7CeAlQRAXYA0ihIiJ8V5/Orww72q'
-    b'zgHT6WNSlu/N0tQEGM5zuQKE23n5piEOn7SpLLWCQfq8cdZh/ajEhkOkmkWPWNYVnbah9cFFJLXjMVbBznXA1eqIT/q5+5sg4Uko'
-    b'2F9kuyL7LtThrE+EMVRwXoFlnmfBkxGvUMUWWTLQCzob3Zb+PxZV9Wdp45x+7piLIOA36cjGOneFBIFIIWraaVb37ohDLZiFnljt'
-    b'06bWR+xsTjhnC/wt8oFGN3e/cI7+qnBjCmtGXdaXK4usFoSBQ43a775tjusMN5KJgE412tKbMI1VCJHrU4jmcXAceN1aamX3dKbC'
-    b'amXBDPaYcE4SaSZ1XvBISbGBBD/QAwNwKNiqOOxb0fI+g83kZ/ZZ5JXpoRa/tYXHjiC6OueWuJhx1Cnjjy8VgrbHj25dJcISjjM2'
-    b'B5Nz3UHmQtKV1hXfcaTSWp14/+t666FgyECK9hu5ZmRbKVVeHTDWVCYLysmHumsrvbefZelUV8MIN1ohvGWJm5u5oSc+Q0J/wtpH'
-    b'z4mwn40nsoXv179ykGhrWBVIjXAGozaUfNC4xWrlHR8nq6JfsW/1SHLbmbXaRXmH/rf/INr4WsYjhD5jLdSxbhpYItlbP4OfdHTq'
-    b'uWWoE8qILQh+c+mPA2/hHXX328yybmz4sAtWEYKhbRDnTMtlRPbH6A5IKERRp/phF72FWJA32stCfhL0qtzQi4fthvA/LoNk7vu/'
-    b'vW4Q6sigSlczbu+2PX84f6PqwLD9TJZQpZcgrUrVvm5EQQnt/aAKAGIcXm3vZBfBdDQFS6/Wo14gRLF7aiRUFZZ3FTya+p0tvvz2'
-    b'tchponiB0NuoeqKxqAFBDewIhBpdV059OAHgx+A2jFNq8HCd3+L/5A3YQNIZM6o9n1N2wnGllE81zAJYvPQsVlLCk7rcUrnOBCAJ'
-    b'iART8fgWfmCbWqi9yY9MtVEaPA1yMbzmIalzR16IRZf25uKpOO0IE/IFd2ZbkDdsLbeTKIng3Q8sfiFJOHDZ/WbsvJii08lFuFw9'
-    b'PRXyKd1TRKDYhPrzZ9xHaf9YIAEEPXdsJurMhdtw2UdWM0K3aZl9GxYzmKgQzFjGqqOLkUXHU42Nhsz4E3GCyvhT18dwa4WTUJNY'
-    b'wrB72CLMvxvliWVO4nVC/fqiiKdO6oFZ3ldHEEZf+7VeUxYuZeOF02TfzjOHT53dVAutOeXgQ9jMkY+6FyYGsGOy6S3Mw+Ki05hZ'
-    b'Tyu/Zsp2RL6N0psjmSSAV8/QQoGB81/IlcaQ70BeyAd0ORkr7MXY0Kqim5JAFlQgzEsulx4Vf+umX7PboifOBD/3Z1pJtaOp/ikh'
-    b'x4ev6s8a/S1RZiwHI/S4h/EHZfgBBRFzZgG62DI63ZfmlZTwoc80g2kMhPpLlZpu0bibZvYdJrhdzpSgEXchwvC1yiR0WTDhimvY'
-    b'Hr6pwP+4X4Q1mn0K2vukrwpaXz+j6mB9v+iT3DE+8zIxSo272CnnOb6c4G/Sm7ElfPe46M4YiqRNsMNVr+yIQFOauOgvSLkvjWfu'
-    b'7Vbf2hxRc8kWtGEcwDen7sHqKMUeLHni1Yk6ZPEdwOcq+iwk0QXDoBUYXmBxnUjRXYBfUyvn/TiFBCwJGjB7m+kx550z8nYqp9ZM'
-    b'RURFtyu8+cVWPU8oucpIe6fp9qdqjpr7xYufRkLkF0v8P3/EkJo0hwWnzPxSYEpvVgujeQhDaIP0/iXBetqBNb86toQMah/Jk6Wk'
-    b'1dOEopE4H7fV7caRRJobFfeN2pHSad3524TL6kTXfve0uetjFBfsFjZFZNEOdBas8nbLNs7RYrmleB+trX6XilGc8R96NM7CjYLN'
-    b'y8cF0WFguX9dZ8/ea23AgVFc/9E3Lh1ENNB3ub9O0i2sT374R8n2TqUgftL+gtPh921bj5BE+v4JQmSr3R/ksK1Owxjj/MOYza1X'
-    b'9rGJJsKQ31zseA7UNUPaaK5uOxMAfjBN0D0tH3PSUyTt2fpuOazKBrJxd+X4/hAiIjad2aRO2ivvvqDhzt0yLyErOypvuSatuHYS'
-    b'LpxUfuL3Se34LFgBV+V2KkQKCB5W2/5cwKbeDf7885rc9CuLg85nRQWNYQb+U/o6OswAa86STNqKTCorCriqCLERvgVeEcD2Ua1Z'
-    b'yA9ESY96/3nZ0totggZwIyZ+mHjO8EZXM1pTzBMebKRTIpDLinEj+1kGMckb0MVN6HVFpMaHxN2EwISVXpTwniKRkR6hmVVUe4Ci'
-    b'TcXjEATD6fA/XLU3UFESACJ2/GEq9i8mF+tBK+JCWQBTtqc7coRcVQr88sqZtlU88OxOTdc9j4hkj8qPw7qG9JWFwCmbARHCnnyV'
-    b'v3b+3GNQzcyPSn3ktTaR5rqiVhF1+3L0oKlj4vqGlBGJwuSi9dz3JNcp3GNTNFtlapQph810/qPHRx6WxMANk8RjtcEcx7AXaUNc'
-    b'XX20wvMTmmdTSUNTtHHSlYUmrTB89IVl+aFbNest3x+3pG1tveRifnujj6g8PTfA/Jq9Knvkfxr2MFcW0I0fhj/U5dBCxdrMNvRL'
-    b'IvDkWTSj2FgSAEkzlwu6YKVm1HLv9UPWLXPHWGsAEm7Bp9SwTuhegbUtbrbJUh3GLMKIQoqTPQkwtaSqkb2axBwIH6dvcXNsyYu9'
-    b'9lJvzBmG1ojPGc4Z/XvA5utaLs1Do4wIxYmVUCQ0kN4YWTkuqg2eAvD+sLdMFDGCUKeruNsPP0tf6cv7bOpd9DW/Y9af01Sr5BcT'
-    b'JymVZ63QL4xaPl0SE1jHt719jN40a9Ez1Lu16qHn+G0WnjF40NyHGrs9NjiGUMsK4do6T2ubGYmF+a1jZ906Qi/EU+WurlDA623W'
-    b'aRePwk1BR+e9amD4Uc0D/KrM3FoY+3GuYMNSN60kZpJ4GbvMT4zClabHUEof5GR90BXpiO+SrUtw5pAErKpxF+3dA191F6r5zIAN'
-    b'HPcyuYZnuSLUR4ReIKtdbTfF6XmwvXsiB3Ahg+IWP3qsp/vAItWW3lzARLABBZq3WKE6UxBSg1HVtBgD6SSYg/2vOJcoFddPqbak'
-    b'd//AsjMV4siD28gUmmBLU3CWvkVaxx76EazbUAtXvRUgkVhm7PPGNa6+PPMqXPgOsELixqvAlc+ro4MMKBPfr91GJ89dDMjsW7vN'
-    b'LWyQEh6mXVlmP36U5EpZ3BgjrHP+e0n9HgerozPFhRgTAxwGWPmd4xfTZPKe4c//xlJC4KtmEv1YSFsMfVSYekX5gnMaZNGLiVNK'
-    b'TBdFVyjw8SZpPQGIFjCgMlEv1GC8DOpLtVHnTgz3LwqN8a/gwR12j6VgPZEJms7++SZ0aVvWEO1LSPOJJaR31uGQ3EeEAB5Zx7CU'
-    b'NTIZYIDcA6Z2AmVhW/7COs8KAaw9CFVYm1SsoCjrmzh3q7ra4qQh+BJOAEEZO8LWLiNAaWVgLGfU4zGorfYLtX8hpV7pm9w8t1kM'
-    b'Q2aKzEwW2Svot6Jucb9XoY6K6Y8HMtAM24CIuWvSFQY78uk1FlqcukONKoYCOE+KXfBDIRjfcEGypujUUsKOSbrJgJL5tE+naR3I'
-    b'PxffuEKjDmpeHZHj+Kr+NXUl4oplLHgSvOlzPvF2VO7VZT5Vb9tFKg8V2qzkArNDz0hYvSAO2zPZSCgK52n1ydqnRa0XKmgZ8K3X'
-    b'HEXPdPdf8Z5xAFY7iwOeIrkkTEW+ZzywABgjD3yRcusOlmayDFl3jmoYPd/1SC/X6ZMSVrsKRQXqdNQgyPXYK7yrNxCx0AGjdEZ8'
-    b'fFrPs4j7PQGeE7QcHQwJwGFbDzKL7T/JqiqwSkwsyjKpkayHp5UDlZr7TFZYj8s83vseR9EINhdJxpC15eBmTAs0jzFOPNW4v/VF'
-    b'JMLZ4pfOLB2Bt3mA5HTdM3O/Hb8JyPjdx5lQmazi8W/h372OKiO/zPm1Sn9h3J97EmV2XGdEKuEianA9FjK85ZHqEfa4ld1/3Aqk'
-    b'CfLyOzytv+Y4hdjf0UQVIYorrVUEBF5Qv/e7BUJrxFwj+wRpEns74krH1SDSk0SLVsgjY/az9IStmdY6JjWEqyKkPkIF1UWnsPKT'
-    b'CfTgFQMeP9u0DJYxu4N8vn2j3s6vvtF69ikjCj6+KxYA/9AJsoRR3tIEJ9L20saqUw93J2BPeSsoN9loS3F0TW6YnwgcTD6niE2t'
-    b'FiL2IlEJsavCnwQVgDdbkQ/m+zfYj2g0BrND4n4xj+iEHqykeWsFa1FagZkqCLUWqeXRqIFmBpU75uDRzZioyt8o+ZyVc016fNhL'
-    b'3C9tGgRAwvEFAgr/kxKUsFoDKDqoPzjXXfyP8VNbkGbXl5NiKu37/dFdufH24HwLWIRjIrxM+Y5Q9mGLJubDCjwFOSgVScv6ueCa'
-    b'dKdJ0GlP5F3z0/nBgDubEiP+f/XjiZeAHJ0vJnnAjcxXVDVw+wpmt6Mccl+m7s7yikCuesoXFO6IdhNthRGJFrKVNp7+Om37v+7w'
-    b'5D5m9H2h4iV3Nyv9ABWJFRIbuo+4kXEswxfJ29rFlFRQywn73nRcDlPANsKHurj2xPEnbgHTqVr2LB6PyjAAL5ZWoIfX0cFLgm68'
-    b'YZbDq9LxaR4l5ZDiMUFHHq7BeQEs6UUec0nEVUSTVgmXwVOjCJKynaxx4jZbeDc5KYgdQa3kIuhf8katOqiE120kdyM98xr9Nx1K'
-    b'dEE2z+e1jJwTsdHe8vImzBPGdErcfnsbzzE/MD81MGRfhREEqAKNW4BGCZUWrYS9TkI6uloXEUy9+jKRX9Zz8uga3HPdpkcRq9NY'
-    b's2LDnOkZVqXpOw/PYnlrG+z0S4EvYyFExOw7SxgEK9KJ+DGN6NhjV+dxeJOrf3WOzSAg/47hfrywmpfk4uplSGv+pioitD4vVqy4'
-    b'/FoM46ACE0EN0IuRzXZz0/SoFdjTLtGQA+bCVTbM4/yb/M6KRUOIek5okSoYFknP+XuG0u3UHI6FRdyeIeuJC/EnglfkWOXEVMFZ'
-    b'ral+Tkyd/JUTbqrW6EX5irgWzEGwTicyK7Q0E5c4bjpG132R30HcZ0bpM5UVbbTHZYPrVoM3nR0oeSluPxSkQNg/6/FMgfuPOZzk'
-    b'FAlQF2Mh5UaSfPBB0Zb7MMfrLYHceLNxr9lLSxvpa+fFsF2/yAq+PqrDRzrqNsI0fqSvyPppgVEl8EgL/t+kGnuuJDTP4DPct1mo'
-    b'bcws1OVy5jUh2t0WroewLt8I4gq8N3Bbli9MA66W7KHu+n7SEaFpK2/UyMqjC24nT1+KoEPIcEcJHKS5ewYyJary/5G1c5L7U/zH'
-    b'fenQXJznIPPXVO42NWLX00q5gjcI7u2KGGTM2GW5TN85/GKTT5khcS6P7rrQMEHxECe7K1bngY2egoVIP4oEIW980scuH1IqkSDE'
-    b'ERvwTciOMNiVhLoQZagzFEUliDai/CNIvgzMVTrmPGF9OsoW56PMojoBAKyXPAz8cbmOGZoPm4OennyinjkpuSpO2GA9U5GPa/zN'
-    b'SpYpe84nDD7D85MYKB2jEeuKKEuxNWs9nlu6i6REc0zbvniMKnzxi2h97hRbxx6Js94HxVdSd07fcQ2S/trxvgn0zOD1Afg8OSlD'
-    b'AlcAhBvB228qK+JcGx+PBJNqAWAuNteXKxZuLgF3XfIgTRQrlbv5v3KH2e40Pv4mjWsU03vwu4fkFXhRc0DMZZ9hkZu8e2ln4zvR'
-    b'hQUuSgEO7dJGWXgx0E+/zZj3Orrhoc0q75RCosYkI3ygHzzVvoG10D9JC7QR1YZIvq31bc/4QSZAjPu6Lf+7i/fz362VaVAZDWWh'
-    b'CDmBhG/EcSbi06nNis6sDMn9LPJiHzkBd/z6EKVJeYtDRI83tOaF5joeC8eceKOcKEhjrB2G4DAHgwf3wybA23mR6KoL46kdk7qq'
-    b'zOxzUDpjduSiIU6eisYtyr8/qD3S5UBJAKbxv4f1KSVIsWj0tnkueC7ps7u35sM8lV2bI6pgkV/gge1pRwrT65mPM4jFmdRZlwOM'
-    b'ACIqQ1RBUJMtlLtSPfk3Ki50bXIHuBjiMG5lE9mNnvf79FiABDJfJu9bCBNHHaVpW9kN7mjpyIYUiRfR3eZhOWgC10cEO2UN7pXm'
-    b'VCy5sV3tGEMW7/K1g8NGpv47AO5hTdfly5qVqxQsMQDW0u7fcHi909pfmjouvA4ghayxKc6k0Qi9+CbohkZCdH5hX2MUjrTzELwS'
-    b'wspe1MYlMT5VwOBDgKp61/OiLApLrxxqRLza/z2kfToexg8b1SN4fUR0BXNKOSHuURZPbTUeLXrJ0tgmTFOEdvz7GsofwQGirpB0'
-    b'W8FubEgzL7gCn6bFcILa9+BHAb2YlLGQPv3tA617IOQD9nZ/AnYoat0cGzTHtVLk4YSK3HyP1xprdmXsbNkyJ3qIxEZjWGLpzl4h'
-    b'GdaqJh3pfhFor+GIArS9cS53vkBnDzFPcqbEOABgzJG9PgkKOsEYvEvAYintyvpoAqvP41fo1Rvz6xYglxbHLphRS+ZnaEledsJ4'
-    b'BsfYAayMdsrcFqS1wepqpKMAb2weAvZSO6yAleZof5D5TRGJ5lyny7ZA8bodsMVnXPM+X1ZBL+n7TrRdWSFFXW3TKEdmHSadKh6p'
-    b'b2lfSHZa13rVPp3xWin2tZ9aKT3rLASMGx30+adfsvUslRr60LyOcpgJodm/IDCE3J0KsozPHPCbjYinghMQEcf3604SvzwQZLzR'
-    b'g1f5gYDn9PX6dsAsxOXwj/YF4MVIJ/+6oQqaTA6mIInkMN4eVpWU+N7qXUyMa6kr7U2dhISy/5HFrSucQedRUsyvb8TFae4llPyx'
-    b'uV7a+2E1vDg3et8KKEHsaoIuSprvHej2o/L+zzZWDZ14OqdT5I6qZWTQvJLCDR6q+1aY2dW4ilfBOQTzujcKlJcXwdC367Cq81jL'
-    b'RxJRTpkLKTUQN8uPd90P2XdM+W3LCkYwIMkJ/iB/mItdQWyBoaywR0In5NVJscZmUynery0XRHr/8acJOE1aIJ1yDLIn9sF4/SSf'
-    b'jeEK0YqhBY5vPLOyPodBLtfSo1duFLReywlfrKTKvrvkq6EPwxqcoVKICEd/W1Ym3P17J8hvfH8LmVibmGBVy2HpNNvHTFz0vx9E'
-    b'WiDjgVwcgRfZe5ohQFOB9FG7tZ/cwSjVBv/ZDDFUaFi/lFTEeWyzQKwbRB7DoebzkIron4EuxScvQjWZ+lyZEe8K39zbd5iYwYf2'
-    b'lo6CwT+5qQI8Pk50qVyBRrvu+x3z+Vg/1l2BfOq7QxFL813PgdnjHiOaMdlBSPViBgJdj79ii1cIkJ0r7IpdNrOr7lfXyb/WbQdK'
-    b'1AMW3p62klsXWWaoyM4TTC/loBn35BC5/PoKMiww6dhppkOx5tGNvblDwWh3tEiKT1H22FERv0IQli8BqBHtvCgqF1PyHkJd3gwS'
-    b'tuShIw+BonlU1O9oqNRp45V9d9FUB2Ry/7q8/5dJOGJkg8kD/8ySfhUReOjp60RrnAFapSo4LjkuFwF/T7Z6csSBi1D1UvSxkPJS'
-    b'Oi+3WDFVYgr72X4d9EAjvfxRzhvtkFdhJKIDfe8flEGKu/ZNY7CIhBqIPNa9QHYcXRUyWQEkcw4354imetxQg1uFdgAhzDaCZTmm'
-    b'IEfq8akeXyB8h22zkU7aSvncGcpjQGFUyzojGVIG80PbDzn8+WiWQ7bQ807lgflNBeRleuwwEOupjFnW2UaSFD/SC9IwKq8G+FDy'
-    b'kqKDj20kP+g/AMwpgtKViKX9/Gny99xfSNa61VeYeKwBXPOpUA4K9s7iJAeCYNl8C2ZhM4hadsCL6OJ9OyHqIlhmTW2hYUl7oqXV'
-    b'vt9GPpbx8njoMvqOQDprpLR0z0rZudnxnfWncLVqL6TJNQCvmuHPPrppIuSTQ1GDXyw3+kjMAwH5WZeal9CFtzGOYbvQXKaqqeRZ'
-    b'n0daGUAlXJJxMjbjJ4X4InTsXubNszQkhp6+u69cB1yt42V8Ra+kWf8zuigBpU2qWUIJg7eWTdHXwpHaN7GSropFZdrqlMDrZcnn'
-    b'iX66rl4rSFOnLoluH1436/cbaFaBmnBosVzZP6g3mKLlnho+5RPwFAuZQ/cGUaITD595fWWdAv/bw86a3YOsFTSPx/JzbWcTJ+nj'
-    b'/3ilXFyymORdS1Pa30iam4FxarJbfqlZlwGkjkQBQDXQdk7lX2lN7NJU41BSuKES/gL/Gr+zQLM9/jBhXLcl004zdH8g5rN3ajWl'
-    b'z59pjgCrLWE2gHdWdm4XdDNs5tQtiIPFdi4viudw8Zg0u2B+n5z+EyzEJ2EZwiJ3QqkzfhdhbZC1tKhOO7TFccF8PM5DTFQVg7lX'
-    b'lJDboWMIT2m2zzdBdHR2OWFVGpNUjoR+vwZ7pVerI+kLtnyi2xjBL9i9a2QHLjz2U8+rMmriknqOlUHLMPcagfC04R++UvOQLpbw'
-    b'SNR9eD7ZdskcSZpOSt1quW/3IZ/RfOgsuYmSGKSNAniHN+fBS66dA686cePYQFY//pTiSPD9o9L1wNtdZaj+wqzgL6fqme6Cbln+'
-    b'GFbqwwxjVMFAnZPET2p7w/pOb7cYuZz50tsBbsVirmNW335Ji0d4FxMiEQq2UhdpnDn/NVN/xkCq/KdEo73DKDScy92WlGUWTale'
-    b'Fd+skUba73cvlQ5eZXBiVc7/YpvAIuCWwtWIo+odSF81WSkwJiLmyr6V+zPlmtkTimAq5fHy675Ho2FaNY5U5k/AnsYl2xBsrVr9'
-    b'5ThADtwn4TQCR46TZj0hi7lEXn9iMzVR74c291VMlKerPg1siwZ45h6f0x6ILJldzDcKYALlVQSztIWbCmqJFDs+E6rkSotTUSgx'
-    b'LgpwthyU4fNoDVMdTEJogJCEJk5TRlQGOjWry9S4Ghe6PwmZqkjVMix/P81oYa9H5k/4hz9gPTHHeEkWP5Ktw29s++Td7uUPAgpx'
-    b'y9uEkmHIpsQL+NmI+ydnv+4Xa4FyWUp1oCKdw0guhZd0C0Sid64Plp9Z8WnGbLQvJy1BV9ibZC/0561frOM+5oklf4GNZaX9k9Fo'
-    b'ezocs5mPr38+cahTEbYTju2CSn9XmmzZXThMX75ZalYpoOnjYyzjfNOJZdFpdGkLq2w9TPO76G6gfoi+WfVlFEZTKlFs2x7pgro1'
-    b'Rn8ygCfykfdev7NVpiHZGjDKBby4yNUPE9K4TlC9SqSFUxpri1nCsP/k9SOUmnoBAocT83VCFuzO6vSE5LxrVEdnerQnlsR3hKyv'
-    b'IwetTM+vg/Qt60XBG8nXK+UFYizCuwSUeenEUg3ihs8OCEenfmL9tSdnxtmT8u6qSZdgAZq1Noq9T34VvfTS4pbYGorJRSfNpi52'
-    b'Y56aeoPXIKbSBUvTz2Z+8aGCvryh3l8+jXfEQlWkqB6vwqF90aBlW8OPcRVexQNWeaCQ44iuqwowdPaA2yeEPl6/Zz/NN4LBgztR'
-    b'3LBZBO2uwms00N4CQl2473poxNgB7VBwAzk5aXYvTxy87dpl+sCVNz/o4PXz+q+D1vmCDLUdDoCDmmqlX2fStvwkmCENxaEPstpb'
-    b'ARJAndULM3DBwvwlPguLtT1JgAthi6XNV25DKskErLsEKOe89huHPM0/nPTG7yKpKNjomRnKwvgj/t8gWDhkKYBXViLh8KrA14cH'
-    b'dFh/oknWLLcFEQ28gDFI6JinKxYS2bLCcSM6+xRulkPe+0pMbLvtIQ311v2QfKstjYT3T9JuyBROTVSaSvPikvp/PqVYSeRFOlJi'
-    b'ep4gsBEjT8Q39lkrMyqSC3PnfjiLCUkF4zgMJiGX56AurVJCCnAuYHsUNlT3aXN7cMkm8MoBtIMwtyLCi1D6q1miB0AsF7R+kCYb'
-    b'tUfM6UQBp9sCxNQOyG2oY3+1mRIZQjUB+aQsQAafmi3nUg+Urf5r0poz4rJYZT9ha43fKECJuToTjif3REOUSoRPEZZstmg7Cg8x'
-    b'PLoTOix2goL2/Rjz2NELFnUzsnQyCGp2KLp6GdOV9feDmvb+fJlH1DnI9QggWIQLK/n3tfth5IHoRyIUE4bXjnxXE93OBw/MSZgL'
-    b'jQ64xSZ4o0+ODri+O8lA3EFIbZo5QvdJIe5MYAAyr8rjDMzqLuZXmRIibWru4CSLHATfh4qUSQlw0Vu4zM4yccXLxiAAgFGGG2mH'
-    b'coVE0j31n5KOrEyd67Ltl7AWeootN1PAW2gDbRJHf0rzcfJkshAuOxVEnZeEOxDSFWUa/jCGgb4y0A4rQLnvU8tg3SeQ2SPAZabE'
-    b'4klzYjy4Ohy4sDbofQZlw1GoeeoHTEi2h1tg3H9nPk4Lk8cjLr2RHcII0MjoVSvhHG4Ltagz13uo6ZUX8urc2m3tg0ac+URTT2HX'
-    b'b7nboNivWEc4GPUABFdwvSA310XCBd31HbRYIMBPTffViuaXgg8WGNgyTfTIyftm0YTjdu+NuC26ttPdNY/D41fc5s+RqGldmGvu'
-    b'uegH9/k2hlKRtKbqbKVWE1+Z728rfpXbJLpfVMGVHyaV2ciFox/psc2JoJd45M+yExeXexw+LRJV7qkCAP6E3Llj0BAD1hdK1gwR'
-    b'AIgLJvRgaVSGV48O/FQx8jksZwgDaWHN9vXPuiOMjlkmejonbZ4BMO6DLqLzgYohGAnj1+eejnXX7JQvuQmd1UNC+EzYntO7XGBV'
-    b'HRJd/N85VJSbESOYrPOCKEE/RDt+7xPFRzhMpcL7x5arMJ6bfjpxhwDD90xvOtNiC9GIUQHJCiMxFANedUrYHvb0gXEmyCreUO5Y'
-    b'VOUqsxfF7OlXmk4G4fg6bOwFTrDY8kdfdEdR3LvfdefrkKpUKPartyKN2XfKyobi4Ws8XKgK3H08YZX3TJ9zN5i2XGIaVAdxulrV'
-    b'6VEFrIeAE9zeI9EdsnowyDAgN2YiP0qS+DwF04zTB5cFYuLXLZNE1DDfs1fvACQ1+s2mB0yADlCkAvCRvF5QchpL8tsShLTXYNdY'
-    b'UfznD9req+c6A68dZ6zWYFW0ufmrv/t9wPE0BbycCyx7+2cAHpQnO0agGJokeeGevpOpcD7Jg8BOSL/SmN+P+ZAfBvpDRvmazEag'
-    b'2/Xy9B7rX3Kmilc+8MgsDUgq8FMuV4VN9/3z+/DIUG9KvWGBEOsWbFuiWmjXJRAW7eu3/wwHxmTYC1xWIiSL0SGk9y2p2HN+ut/s'
-    b'zBznKaH848qpdU3EMaOLYuAi0J1h1mqRi2gFODhd3964ftgCRxz9X9j/x1Fsa81x4NydXy50f/LmP90fRZPZAdJDRZMokfRqgEC7'
-    b'H05BN85BHJke8MXm33irdycfpzCfK/sTD2wKm+v6obzJQKbyZuZe/WWiXmru3y3z42S3EHiNxhw4dxXEcR3PvIIHJ5BvKWcaZ6Vd'
-    b'QgmjJBE8wftGpmeRgZYSPLHdRDlDq7BILcC3hbiswlxMooUtslFZZ7h2csrJSl3c/uvnIYVwWzCW8+QvRuj98UY4ygVYTvHnNzmS'
-    b'7q0TgNKsZZj82aDst9ySrwPgsfrCRqjok6n2HnBgUIVnAIlWE0NHX/lvYKTk9L0ZTBW3Qf2eegzdrbbdvqprGJ42bgr1Kd/aLBVB'
-    b'rsxNGYBGd5DxaF4hkr+IvWVGXLNhxAnFMPExTotkTpD2vAovYs0tnKa5x5gqElUz41HBsaNfzw6DRT77Wt4dEpaOS16U+nHEpexy'
-    b'eUI9pm584NiTW+c3VkV3TmEbwhtlxydDimZmwzmwt1txpEhUfFSzfza0qKgSQvnzRagJBxERPAA3hdDVS920F2IYPz0ucTZNU+94'
-    b'yEU5ePzNQv/KvVj4O37F6FNcXwt8QDyvHcCu2F1U1zfWrrPUSGiy9tqct/DR12O8bRMXxEBgp006ftG20mGnP7w1PbFV81WepJ3C'
-    b'9w9DaSWcw5YYN5t8l/PFHzxpoETpZKXNreI8KK04DQYUyD2OGCGdwFvJ87Db8Ad3asSd1dJB3YDpPh3DHAmiO66iNvXWYOD3ZYxL'
-    b'LNcaEpJGRU+MGr5n5YuNnO9o8H0641QUauqqzxAbJo7VrKteDFyrlf/Yvn7XziftIZHBodQViDNWhHGE2j+2huTdcObIJoYLGreq'
-    b'02O2BhRrbsQAmygtVH4koSSWZQKrAzzPaguwkWlJysY9s2eLBY1bnfEiAbVNyXH5nUfxOHrEI67+DzdoyIs7s5rSlTMc1rkUkgH8'
-    b'8SIZkzYU0xEvH0mBjgKAelOLh9SecVHR3eMnuMBpJs1GHrW3pLVcFZ/TvvzCMlW4yiVwTDx3XGZDSfxdvroDeV3sefbD3On1rdEq'
-    b'yOCMD6RRXZrEvBJ3Ojc5h5/NVhWXXOPsD3F9yrBRQzqFM3Dr2GiROSATZ+v7sjPps5sMBedkXgZ8b0kVt+6XDCjgwwXCjH/2wNsp'
-    b'Lj/OHu2rlTCFgt6ErTwRfcmhq3RCpDj+wA0HvjtyV3S7ENdAreXduiZj35Zgg7+O9LTTyEVIl0i9phJITejCP/r04l204kXb0nXd'
-    b'8II0zbWQ2WPECjdk7/2+bQDLzzO46UBAl6eFhCucnMvTv2lIMCsiZAW3+IDXj4A5S2oLm3xnWdxpKkfhk/ob7Wn6pi6C5hJArTKZ'
-    b'LwHkJ93vfEimwTeNefc3LIwG76dV/IXsBN9sksTKdr2J3REvDhTIFgDdaGuhH/U9osCj/KxLN050vi9bMMPdm5cOBbIgPZF2ZySX'
-    b'Ix1rkbzGiRz5BWDoeW/gGZa1W7tH9DBMX3uiaLykZUfGuvbj+uscFBbk1HhCNmee2ddWNkxioPgbYDt6nQSzbZTok32+71FebMLN'
-    b'kQOzSEak+XOStIuKohAXBk32djxhplZOC3IEJLrOynOAJMdDXH+LBdJNu5tqd7Xi1wRlkGAsl7RvXq8l/SOtSzxUJrn92if9u5Ms'
-    b'6wVr/jO3/XvJJmsaijm1dcZo3Zfss03M/WqigXR61aOqXXSEGWiMgL/fPkmRbg10yJuRRPD6xNWRwcYFq2TM4oDy4VxNtqCt7jxR'
-    b'p59tyeExlnM6b5gY3FjQg2zOot/o/WrUCEjER4axdfbHxYVoxG2HsefrT6HOV5B3QSQNhUeItqFx9DO7iit0mdWZQqIKXq5Iaqx4'
-    b'i3laIh0q+v/9/dni9olmozjk9ttmD64Ifyw/tO9mFbPWpM5J61yvSXl0gcKA5TxCK8Ccu/BebdHZ6I5Hob+8wFdP71qSvk+31aYV'
-    b'dI9dQl6jVu4AsT9oR126X29UPvtJrYg2URlpfKAdutwYnRiZ/DzewdhgMueMC7lHFrLKgLbNJjPaqOiqjcPZpB05xMb0JQIloYV8'
-    b'e9LWsRUCkt4XummQR0Q885T1Vjq0/7o/3/MlovugVaJytY7A9c9DEuc+obrjyuKR2TEMTg04x0YShqSfOqFVRRN0QTTbflRgL9yP'
-    b'E43smcb1TanGhhsuE5jGwIuZoCa0ZUsf3TRcQ9pwLk2hlucCoVE6aQ71VykkrVXig3t3Fsptrx8ErxIicH8IacoAD5ZZu74zHBpk'
-    b'LEB56aG1kosuDpCwM11ZsNynt8hr6m1kdJ7Y+ZPeWITejl+xkZLq54g90MXeAz+ZPHASAypiAIxexbQ7piyBh72qW0xqDZysEOQj'
-    b'nXccg8W2mlfNij7PP3HwefWsiq262b4GxGGWS7cW3KvUkH7gBeS8esKH4iWSneZldyZ6H1Cs3AVEY4hBA8iQLpKNE4CH83p+4DL/'
-    b'nmVICdrxnVAJQnKeN9I8TnzWV2IxfHPdQMU3ItKEGZIyH72AFHaL+5yYWkPnAAHXLMjbpBFrO6wluxsRPI8oDTIKF3+nGpRtLAQF'
-    b'1HeRFjy47Z+qMLtUWrv0PacAWdffFneSlywdtYYWKiKXxXRovHoaq0lIXt5PAL4aarQPMPmAI2JNdhTUijMZlV/xmEfDFykP44D6'
-    b'Kzml1UjrPz3MlkeyQvrAu/7/p7XuRk7IT/2tfIgK5sBx4I8y0+GjgTh+Bx6FT5GEuTDhjqvj7MLqwXMbCdsx8OqpEYa2IMPAFXQi'
-    b'oUUoZPoBknn8oW5Ry8uHTDNCrTk/bpY9PRKVTs04SSHM+vfbHWmVfq5fjrBHhKEo3KySXyD/HclztIUqb32ABbKu6kbfA8Osk2aR'
-    b'nDa2p94stP3Swza6SGr0WTJDxtCdtbd7DF+1TWEyGw4/ZpSpdfDvFQRJ/LzX3tS2WETGeq5kOO5kB9IGtOcxEVfz6rYV7qNjvq7G'
-    b'Fg4w9CwcN6904dLzGfb5uwxc20Xk30mv+6gKQfXCQ/fT0if5Db81b5pzurUKp4KSuzo/rA8z9Wz68WFqcjpd4I5QHNVuhDC2RL+P'
-    b'Mn8y/vdDQ/UKN1w8pTssO1ja5IE5sZqgH9j9jAk5ywNYa/eu1YnC9GknsSzkgpbKHBQSbJwFjuaFwwgIS04ZI9/VcBkdjD6kXfIo'
-    b'qRsN4s+Y8E0DxN42LwDFlITMMuDP8ruavWVc1v98L4KDZKsTISDKs0+rHpoGAjQ3+YPn0n7m7enhe+nseDzvQkjOw1zufqUicCiO'
-    b'wrTyV5qvrbGD/P4dg8AqShjLRA0tW8DZI9uQaZpsXd4vu5epRbQQqRmh1KNr2MgxK/DPOeRI9ALIu6jBAqPsyVhScwwuIVLYXt26'
-    b'w+Ga6MvSIG5xzOV/+D9T4O6vjOxX0F78j/PQQtZKcRWGO5MCUUCT0bbqNZhR5lGsgi/iSXvlLrATI/NULo2IbRVcMdbMbcTj+xAX'
-    b'c3jbwk0vqHGlE0A+g7r3TiyBzE9nY95maxFqTGHF6LObUofbq9Is8FBqMLW5C66gkOongjytLox+iqZve9XTx0B+KcgyuAz/7+UT'
-    b'3iR59czK7FX0VbVn/x/W7ZvfWjyow7MMwB81Otlv61Lt0brjSgs4yCRNvLXXH6aPMsqA1ff8v0zt8vVatnXubGYQ5Jvk+NMt6ykb'
-    b'pbneDlSWShyBoSDQiK6FaJYm7jZUbZEwid9Gg0g9QyOHW72A3kL4TFW1qoMRbIgCxN480Xj/izXzK1stHfQEuMRoNVYFDfLwaeqj'
-    b'GSvI+e6v6dGHfiZlVh8pCAnhfQnM+tmq9ehFU54N+4En3zStmN70pGDAwR7O9Cme4U1jZ4reI3O27sem62a4DV83Z3c4SKbHctOZ'
-    b'cTYV6TaRMmt1XIYakBHUlgrdvNJAQuJ+tOxglHkiayA3Sbz7A5GzvJsZnRd+lb+X+3S/+BST/l/0xeVXAcZchi+T62xlDpP5s63T'
-    b'InJx/I1DgwgId/jPy6OVIfh4b5hhReWbz8AxTmuqaYT4vZSteb2a9BB401zcNV5QjimdyR9QVBdDupJ5b/DrEASdsZMs05cUVjch'
-    b'ufmSHe8CFaqJhIZKAPalLNUaVuE5M6+6x0K8YlTTngcOfbHq7trOEbyy/fASL6hx0WFwo5m+lxRXYE0Y1D5KLrk85tEtyQlSQbt3'
-    b'pGu0DbAX1ffennr6d9ePb2t776bHs2l/iI0vwma0HWoGC5R6VLiLGGtdzjU8eluOngu6chcslcD8qCSfapZvE+kHQCgpCukKIWWs'
-    b'F4Lm2UrbNphV2NUkCarJj8+DK0PEVcWx54qP6IJcaNB/5OWfjFajBqCrAhV0ldMLGBPWWDL+7Ht2+d1KJTERfOJ9J2r6daIvkv2w'
-    b'MKjxOjJ9Wq4XUgVJCZYBpCJKec0F1iSN8tsD91tKs2j7Ba2rBgOteXcEnZbAG/EDuWxFfK/LO08rrr20sGkTYDUWpzeZnvbgf86i'
-    b'lfplFOa/sYAeWaOvZ413cvVtt0JkAaiWil3wV9j+EKF3TXruCQ9UZW8i41mvCaeXJ5EEvu5mziXj55G3S5xgU9mv4QsEMXzZ8pST'
-    b'Ck+lo02pe4Ytb2KUMzpQiLnLZ8xaS6cLTBfc1fIwx1bdOiFkql0Jm8ogpFctiVmRe66tNLotHQi0B2onREBdSW+gzCjdxf7kzL3J'
-    b'XZcAsnP9lVnAPhOv/n3n9j8JmaLjzIOHz31N+EVKr9j6h+bdEhBWfMnGr0LAyekF46mEda4aMUMZNBZDBwG0UVegjSKJ1Te4PezV'
-    b'DAJ1lCBnSHtg8LmzmeuMBAbk2v52kcdupPsl4T+IghQZTlJYOAXRb3VNnx5efENv3CuanI2C1cbgyTFBv33qVz2TOCw+jrSzrfbU'
-    b'hunutDQPsu+ckQwSZWpaAcbgbBjXxJFGZ+hvQUeDPr+K++HwBO4vzk7InKOmEqPif3a9AaDfUQ54Y/IZ/8Jhh5KAdyXp982X/4bi'
-    b'8KNiSw8SddCi4GHz0pAyxZxjAUacgZ4l4ypp91OLrHtCbyHLk40nk/tsYPTAyZdu1PYtwx5kOp8x6w4FCIFrWFyV2cu5lln0OLNV'
-    b'f0snmxwdWXYf/y6tjhIY2Un6iu7Pswl3F8R+yVdXxuCSmk6WSxkIu9ahHPjzOrLeWM0hpdMW3yMmCXtN6fUjp1OjqA5uLEm6kGeZ'
-    b'BAheI2lhCDylWKo2xqSy1ml9ndOv+kVWleeUM8KK67KhFqVbiNfYf6SWwUe7YAo0d/yDyaCUPSAkuIwhf6giFgOTWFilwDSUeqHk'
-    b'vM31JrHa1WQAQBxyeh941+fERyISlaWiwmEm4BQT/LTli3Ytxbz5XJzb8z+XFvvy9nVxD+v//b6PB2CbywpteUMx6XCDEdap3tJH'
-    b'kroxT1ODyMLRP8bduoG3Kcy4OjCMVe7u4vhrN6PnvrF/xc2pmY+KwUBn1SS2MTOqmPH9f2h1tYbcEOfB2GmRFSL95qkZdbNOLjSu'
-    b'KPYkM8yrwwEo7ct6N9kIi9Yz5mtrsEZd1i7ZrWaqZJXBEFeqWJuUbcojDl+zXGR8GZ0OCQxPqpA7SPndyCybD7cg6CHU4r1zKyX0'
-    b'wTtdIKUfmfUX1oYXiEBLr632aIj8f9eMapdU6sXlud9IdChf1bSbViVUJx7RSlPukAs5mTRD+Hw8seYyg4SI2JLi+dwEvnqAVsm4'
-    b'6U6s9y5zGIzqnTcCV2aLrqdaSyr9ULJYyUafukKgVE4zOy13b6pEH5t4myyjljI5dEqICliC0axcTRbLurMXlBfPYTVoRQnfR612'
-    b'7CJKmGoADR1rJE2jUk+qumslfR6HOV3PGSsSbr4LFjDH1CHa7CJ+sFQpGdjxbQAUZ+7SNzYB3LFuVAHXZmtkq5XxYxO2rQkL0Igw'
-    b'Dw6iOOwG9LRhbYxf0lI8ijmpp0eX93NgFrd9y4se13YnL5/2dHlyUdAJVJDh77kcEEHBaWbHn48j3XiPCFVo7ZouOGq+2tG3EVn3'
-    b'84iE2uU6ogId9/9Cxqy3pwG5yCbWDyzbRD2DGLL8oKtt33r71DaIUTPn7by7CSzdvp6yuThHDIfRqzXszfzavrjEeYh068jdAaV6'
-    b'ZXJOGJYIYkL6evbvmgEfqktxTzF9FRXzL1OleAKm6KeDK5vWWZjVHiXqOkaDStntnP6loxfMXr+EDuH5x+BMdz6E0ySFpk0BkkGn'
-    b'DuXu15emZxW35jQA7P49VqFJhvhf+StQL7aKo/+X0nAxczSD0T7KnLgIytlj4IdYMeMby/QqYKWJhy57FVPvZI129lVHQ/ifiHKU'
-    b'WkdBgJvyjBYzCVphhJTze2pg1+NV0x3fv7vGs0dTr0YtiGcgDDPHWhFa/E0gcWPgGT9/D91fg0H2pxoCFVoKnnYI++Zti4ogJcHI'
-    b'smfGa536NIBh6kyqsQSkkmOlYWMxztZFr1q7efqJJBmmPRAqIWZOfDhy6nYQIISLRWwIRgF4HHcbQBj1JG1Y+5/UThLX0AM5jXUi'
-    b'd8vv8sPNik2CAlNOG32C069lm3RDUcUcGh3O4mn6CRPKOLUXFT84BQ8uTxj2Ahk/mvGCP6/tLpm+03iXCpjvcZpXvHyacQXt8Hzh'
-    b'HbAGhgKzycJCXd9i3O4Upi9L6jZA6gwN3q9MHZQi/H46WljYX04asH6IxYkrIzxbrci/hM33HUEPt7clIzPx4AG5cshvOlSAB/qZ'
-    b'lM5Yq8z42aTSWHahZ1THthi1347nGCwUAreQG7cpHoeroZLu0H3dWahD6PJ8/ACKSlOIyDuOsmVOn5Pdvc4bH585oA10hCv2KBwO'
-    b'71eoPlBBfGJ6HLTaCx82AKDbvQQQiWyNgZf9aIKbJYaoHh9OYDkGhu/HyiWqLPKR2IE2iN+//OEfcS5rohXoRXBOiL+X9kImUitC'
-    b'h9Q5Dj+ZNVETFKFGe554LF8At6oNGQ8fizPCraSGy5JBwRvxRBmVTypwALS2Em9k1xzTghr6z5EE+VZ+8TTrjx5KjOieVXFsRyJt'
-    b'9O4pYpkVMU21aeUGAqg2HREIa0PtJk68A++I15lMnBfsbMJfFNcImGOORtPTdbFravmYHyviAopr5FW5Xmx8djVR0eKgdcrax1Bp'
-    b'pF+rH4UlptStaZwLmorfqZG/JRjh6g/2RnyWWDcn40vgqC632xwJKGTlhxA1SObdO/0VkwhGEdPh9NktQk28OpjdXgt3krVRAwzZ'
-    b'BCh1cwcf7fbqHNyySk5vf2tBmdQKO8CYEyqb+waFiQ7EmHbXx2BWoBqc9V3fmZyk6MIcSO8nxuj8/fvUtIbISYC079sppJuOXxTG'
-    b'JcS9TCLrBYpBfLQ4ZiH/gydHqwyJJfWZ88DEaVZmMlKoRtZLgcUlCZfIORuRhErvliSMzW8plXD4ytd4/rsQwc/FTd+GO7eOdPcJ'
-    b'3Pkl5HIbZ33+nyzTQyCRfJ6MgjT2feZEh8p2KcEu20lsNAP6axhNQ0E3ala0oDcUBwLmmAoz/OzHKC4EaA1QSUX4jfTfutfKuTD4'
-    b'docZRJYt4s+Sb5p1Ft2HOQ9p+E5oyFTgF4+53I/s7NP6lnW+BUH6OBuL4u79uXFMD8YFARwaZ9YbTBypjDgIFLaZaYnbmN1ay956'
-    b'wyB4auzi1Nrb15zvmAV2V7dtCKf5LX1rgDEp5ihiGn13rSF+NDqb9jOjDtQaob+7fRcml6wlHqC9APQYsXi1Ck2HSpLfo8V71zqy'
-    b'gUmTHyBQoBQSovRARO/JCuCv+NDbFHphiblZohgvHk9RIjUeE5m4rkKTS2qclcWR7hoAq17MHCDzTfHq7Z+22MakM4Y0/JgYXeDV'
-    b'uYNODZO/H4ZkAFb9cI7/cbrYnFEa1FpnMZ5fmobpUIyy8Xj+aaTPr2u/0H/bhNEa65WYJsoAthia1xTfGoNt9c5k34EAPWtjqyyS'
-    b'6yf1fKL+dVrMlDlHr4+oEW3rsl91VMiI5Z0czqkOvBGoIMs8+tYVqoQanoFhqC51d6xPqnJLDNwCr+O5M3SDQaFaxrpNAaoojhma'
-    b'nPzI3b9xImk0PMeFNI8kiAvRvS+pG8RgJMFlXig4s9P4Iv4mXvR7/VVsK4b6GZbGcrW10vJrBfOkk1FLkgK+edMmlyoif7iivYMo'
-    b'tdhe5iTFqSB8Qd5afmbOvuh4JeqC7EfV/iTGb3qIi/2c1Xr3QoiJDxZ9uPxT6fiCcg4KF+TqIKsYiVUfyX5Iy/1hGoNUokp/o425'
-    b'1qixsPzjtsB2zjdYXfyxDBqCIxY1FdMrDU0h6prUDG4qyM6KxWBANfXiIzePXZDvjFKrAVR/Ehna8VAhWehAXVkrJxI3KeEfn9IP'
-    b'zqhJOCYqnYFqRLq+A022BWRd+Cgcws0HRChuatHiFTj5SLbiPrma3pyCJV3qJZ8oHPRzSh6sjnADeOxzEvoJND8pyAqmzha+Jvps'
-    b'DqjE6+kS6+NT9zR28f4gbI/aLdRQbFQPZiOPu1VSmR+1p8F4bu14T6dE2MJQdu5KBMfK1yKxOhhFFKCqQbUDsJ8N2M+kTlW3rUZ1'
-    b'b7p50NY+TYOtz6sfr79UnE52Pxp2RkKOHXh8ND2CVbbwKAP+ERRYNLQp34In1bjHLHhJFoaPtaus+6pfTbZuZl0OxTGr03ORue2q'
-    b'FZeuUEk6BW9m2f63veRBYyYEZrTdzbMD14Cr9xjriQQNWIS1z+otgjoTo0qSdCYTefwI+KcAmb/36QrDKC6u4Bas1PPtCPCgyVcC'
-    b'f5F1aNFUtkRX2qSKDkko8sdNEmgFxaohyvnnyUckYDXjV2IFiU0sEzr2UKTNsuIVhnwdpprrJmItO4RaY7/3zsh2UOkj5P4bZ416'
-    b'u6Ogyz9XvuZb8pO8U4JlFzqPXRlre8UfWhoPdpfWvz9X+IbQ7QhHFGG/m2o5JU6rtfaIr6+BIPmMIyQEy91YlDrGKr0RedXrp2Uy'
-    b'hEZ6sVRBLPGiQ3PWe0H/C1RlKVvEIICnu8ViuvQLFpxf3tNvVjLWT4fKPRXjaNbgzPb7go7mLmmPBkV4raJST1stwunAZO+uBmLd'
-    b'BE+RhMLTNRkV+u+4STRe2sUHW8Eng88k7C723vajwZJEReZvo3jQNLtgb8IIlfyUX8QrwQoBU+dJ7MMy9w1NKRNsqAk6ykFm3vXW'
-    b'w4QQPJBwSQIirYKA3Er5E74TEEG2dgKRUV+KYhYTtdfumRgnvna5ydL5dlOWYvZY1vyPkbD1gm6XUnPnj7fO2fh7ZLgcDySB2EYu'
-    b'a/j8Fvl+bXMGhdkmdBFVTH5yeSR3qqVoKyO60QI5ixtQE/mqGBFEByOxFApAKrhDQRXqvdNr+5oj98Um1NVPX8cSrMdsC7KweQ+K'
-    b'7lzRRe0jPnqtDLaogGXJeGoKX/7gVrN1m/evhHl4isq9mBNgQbfooQ0V27IZXvIIJSSJiEjrgJY+2ECbwq3Wdmu/VCsgcJQJS0j2'
-    b'bJ79GE6QCk5cAqvv04jjdraQl4yCQxV46zG6pMtbWAUdG3DOs4Ky7ZoUALc76tTIcqzFH8CxiFi/7gWDkkfuJBpCbf+LJd+IYE18'
-    b'XH/RpNPvw+A59P7on1OnqFWpnTLrUkKORU8BV8IfnWZOF5iz6PPlNaev88agoDvsGLgsdxurkX11ovKzgbcxZcAQwjmdYBfhvjXq'
-    b'VNE8snn9U+pGNr8eOcOgfLI4XGiS1GVEn4XpPuffaTWAFEbb7T/llySYtuQh4Bu2Ytb34zuufsHnnnbj64e2rINF2R+FXNU9uZEY'
-    b'wMcFgtVF5QhoGV4r++f/KYVJzfHn2DFM8fkQ45D7HTqCQbFmEToHoxW4CQSdFhNpHOpyPmIrNDRTYYos6vkzyiPT9G+yqVnByUUL'
-    b'bvxNfFO+LTIBM/pHM2TKX0DmlB7besAhE/uoorssSa11WdPJSnIeI05OJWAN+sjrBtwmYkRT36Yxce+HaeGaYW+uFdW6x/3s7E9U'
-    b'HtkXdJbv5qpO6uKH1aayJA5yyYZBItHQEHcJMxLRg89qyocdgDNRUALibf4ODwm/lge8meq3S2VCqK6CryNcoy9wakOND6Tccqo6'
-    b'ZatnfAo+Ruzf9+4BLT+YYPUk2i+nuhszu66JYirflv3dRmDWFsrf20chFjoyKZzmwrdx7rR/7KQ7KDczBosoKa+dlaDzPQPmKMhB'
-    b'a7Gcpw71ZFhYhaukuGSW6jcTPmHBkwlwHmaHV7jMRmvxphapZRyIKJ7hY6L75lkg5XA+zXizu4GVXJQWNZkY0rwG60NhGZ0igArZ'
-    b'kJkl6iZrmfXkOqupOhKjE/mnHBsK79zBMDvauRFVHKIsuOwKFjHxr2nSK48g6dgPDjBeWmLKz18zP2vMuGBHon5iROZQ55ocHz1r'
-    b'bOqx0OxHfjxU93tbvPe/Dtf6IFUAAWhV2pewXcYvVxHoSVQwpD/bjUvgfZQeHmtdUKa9VNfpqU9AYTY2GROVXmtA9LwVw++E28zR'
-    b'LKEAnRgqJlECrSfSV/IePqlC0l4l+Ix0npB43S0TxSTTT7vfKfByM0EFlNTT/HRkj3KD6zSFOGG1ySXU0fLW9DXaZpyaiGDECr7x'
-    b'ji4mFGMTxIpKaCSbFHYLuNMRnNEkjqRwdeaU3Fpjq9JQHq1yI0xcpwCtnSongyzyEXQ3ygcNrNjI70RORfflJuCVbQc2qxikHXEq'
-    b'cAvVk3PZWP15hoAN7D0oBsfEpqxN0SOgn/Fkd31rQWsFdfgX/YmRQT+2KyjSQHzXRuTm5yYXV4MrlEznl3Zn0Pcx73fU2ie1O+nQ'
-    b'mbX6KKhjtvk224IobCMMcp6HcBmSUprUzpKGsFWXG5x1F+FC3k+vxBEWeh+sPdD9keJOWxuzg8wQhQSG5Vz1QGbrGNqFUQFD3qx8'
-    b'vvMriqIlkitbjjKy2EXGG0Vl5Xspoe4sueuKt2CJhpxh3EUFWIkHLeKz4CSTBRo/97xGUKIJD01l42TG/jFMTXVLaxsKD1903nF9'
-    b'yjWQm9MvVH1bisiLrUdh7GToWBpIju256G0Mgy9dfd6iFIRqLDiCT00I2tOl+/WhndOROZg+/qHukrzlXSYRItO1gMbBRVivM3dV'
-    b'50Mh3oraM3k7353P/1tGk39vkUYqkBmp/HkurRJoSUAr8PS+hc8/eLhQA4xHjymv/HK3QYadri4s0jIWouHocapjWLg7JEBdfM/j'
-    b'FT+ifntKTbCSc0cYeDhNCC3wsAFuKoqOZuBsTJCjOXlVuPDcwXSSxKj1W5y9OIWLTGkiuiY6ej/Mn/bfb/HRnZIw5YT+L+916Lod'
-    b'IVFakN/f3XSBs7dc46Edg3BBLZlUvUITMgFggI6MZ6Rrc/VOEXFOPFH+mAvll1Kuz8YE2sO0hGv+ArWaVt9Xq2S4ItSbsc8KuowB'
-    b'jofTYqgf7mxNlZpiQI2vuowOL4oDQs1Azz0f6m2Dt03/MG9Ls7kDIQ6Gn7zylcEvWN4ELq2jvU1wCgF9EPpF4at7UaV9WI0GuS7p'
-    b'HB7l4QSEAArueoDxDWpn3D9JXoDZgqxY6iFkTUWY8e6ek7X1qBNOxbxECYR6RFE/5l9EDg84a/EIz5CDL8cOICXQjYeNyP6EoDGF'
-    b'SMYFCEZUuRUmGoinXLfsCwLgOJf+VaTZlG+IHkr12+DUEeAyIzhvHefjsgp7UAUn/Zj2IUxAcd0e7k1ZwLLAuZWwaZobV7myJg65'
-    b'DgcosPtBExCBVocu0KLmaQSjqja1p0NX6+i+oUeSN3Y0siyTAof607pClxmvbLX8kumJfT5eunhmLpqR9Xd/bHcJP8Jha4qgGn6U'
-    b'PRORnJhrXI6SODBp4e/1oxZUt+9w+cXyRN5sN5/HUSn2X0Hm0B2xYUCfBFS5Yk+dLiUGtMzgU3+uzIjm/UqJ4gn+tE8z+26ZQZI2'
-    b'njawfwBdg8Db2w1zhZ1lJMEUjpXOMunCB2S7ZB1XlVfy9FyDZBrY9+hC8NkizNnkjQJZIAdbluCfthlD8K1YqXWM+vOROhFq7WWe'
-    b'7o3q5fkV93MUVQMPaNw1E9F0hrxYPnmEpLSk5COpYih4Gp5jtopc+VnSZZ8PVxel3vi9VPj8didGosLzKmAfWNcye2wxFNXS/gP1'
-    b'wOMaJGlCa+StIOYXnYhmrLaMHtrqkvj92ot3PvYM+2q6GtF779IgV7kI1cpgueFltAyP7vU43wzkQzM2V3zvVidGV1UuA7Ngf9F2'
-    b'YfWtZGVrcMsJj/hpO4poT/cq3ufw0K7vtsaXrGe/ot7TUzb8Y453sCdxFRfci5Kwe9Ly7u1HLS7qOgs1rj3S2tEBYROHa03IOR9L'
-    b'L135dF3A6qEACifWi11Lt8Z63cq6/W0qChNOer5B3EM7Cb70M0jx3XsrVXuGlBYdLoaN5Fex9p2lK8mvV90VR1O3Q76b4mKUjwPp'
-    b'IIIUu3mBSiE5HDQtezud2oa+LwevGANMHmaSjxfgNLGBdu7aq8SnKhLF9iok0SjmfGDF0Eh912ik6+svAhbNtU6CYQjZdkYd6TOc'
-    b'MPRNSUsEm9XIAbjGYSnfeMDURZ/zlTfDoGYekWQGC1kmAoaMZ1WaOlwBrvAKJqs46QZxNY9FL2I2GbUVaAnoTBe0YQ1U5FwpeHHJ'
-    b'XqIBfK4SU54VrqidGvrewDQiHuzuejKJbVOxH1pPXJH6F/meJLR15uDdnyQtVo358VqEIMdJ4LZlQkccqz1V2xB1a7YfvJt8U3ID'
-    b'CrZzSgSu/Q9EQsvBL96heJFgshmo+S7h0NUI4zNSaNVfFkAW8L+ZvcQY5SLRFrcfa4ucyIYa1ykDErIDsVVdM5cs1qTOMZ0mCFGm'
-    b'nUozuZvrtAhdp1P9tM5jX70XPUhnBbmJ5mnxZbqXDtyzKxHCdKzDU4xJYq0CHQQlGkEYvsBTGDncRmN/US8ijty4cEi4s6dmy3L3'
-    b'/P3WSRkaYIL+gVsrzjDwxAmTfziBQ6FLiE/Hc3hzFFnKsTQzo0i8z++by5dJEzMndvy8zvArvmhmqrbEUYP/TPGCgDKDRdzdVrft'
-    b'jaZafrJ6tcA8hnUqpLXTXprT66/ULEm1U9CauzYdKxb3sLmZjuXQ0aiaRj29WQVXOTeoBRI5/xKBbA0ccGX8nhyEnSt5bXZQs2Ix'
-    b'I1Py+jwksBG5+mOpPAIxyjmghC74JUJQPOCvTlbqH2V+St4RAMfHouBjkLfN9BIvi9VnTT0xTaM9w9D8ltPfXRtCN9BeQSc46Ok3'
-    b'bCO35RKZ98T//tPln6mXSDs69NpLInh+7BgTNCQZoiA6CwLqUe/6TPR4dgAqxWytVFjFQvKKwpLLflw/b7Ey6EqoC/XX02j33pfY'
-    b'lyNPhLcBykvvrMuWVJhls7VSFzHEiLGQ33ByGQ9eKoQ4ka8x9aYAq/Lng7Tifqo1PAwUTvhBmxXM7YDBraEPEUt3ZLeWiO9hdBX+'
-    b'DutLTHiBQDNeLQ8JUnaqTU5O5wQlna+JTs75l91r51GOWuRA5bP4eclxXihOZsznUVPhky/9HdsR1bIqxfgkouc5bq3FVZmXBO+D'
-    b'u1HyyPVb7HeRpf+eUDmxAIUvfnVXJRnVVY9PQk9aLsI9tU0F+J8NXWqZjTf+E7y+BFdkUNnJaEVO9P1rEP4MLr60shuYRJwC5pQg'
-    b'ubfECxbm2n8ewRwR2cQDXmp4MWQAIzjN2Tp1XEaWXVIoM7qVoaO8aLsunPHjgM5PY02VhNH0mBxfXKfOUsrJIL3ocwCc9m4lrmye'
-    b'87Y9VLsu/uU9O1K4xnV0pRrnHEnOR3qWB+0mRd2Yj9Pyb+eeO8XuKCHEQyyxFlK5EG6Np4PJG0QST4i71XXgqSz6UTWvTlf+HI27'
-    b'17n2+Qxd2K8wbXYc9ZY5mJMqDA9Z2u5JrrOHQRA8b7XhezVXBhGNry2QFX3FVGWRYoLMtt6hbTUGVx9WPFBZFwCsz+z/jglVkzqD'
-    b'Izd01tJ+vniJ3Dxi9FkLxozspfLIsH2IISFzetC+M9h8F7fB2jmsFPEYN1lvxjT0Gli2AjmTRAA7E6JYym5OuTgjGXwqnQ9BWfk1'
-    b'EoiMm1rV0mGoThVedRSV+lcZWPboWES0zvnWGkTkQ2cStM9PYLX/JCbqpqtYWOHrX/L8+oaEmTguv9Y/5dcq4EiUJW1tKsQdhlnn'
-    b'mVqEmRU3SGm509ZwKbi4Q8nwl7CK2IIEicx6PmEMGDQatk9ckmgkIrbEUgf6hKbHGvn88SGbWJGoupRiYZpHIGln1tRDF1R+1mkx'
-    b'ULaheHSKue77VmHhiTUhYmkauW/0bSK1ubAIdtdOaKBKjjrwUIZ6DLckrfe0PpdrtdyW02bJ/unnTW695FTgHq1pLrzRkUCUWYyz'
-    b'VzkePwSxggVOfz+tfz04HA2bVOk4HvNmWGtGDMwdNHlwpG2djtfvusFgH3HErBysuICn663/cpJrrz20gws/dEjRU2sXeNoOaKx6'
-    b'EUEYXTyzuWj+UIlFoKEOajrKfkY80VAo9knFM0MFOD4vH2kSmsWAIkXFAQ1BLz/pO9XXU8At1YO3ePS4jb6O5AgyaLoA4Yz84vgy'
-    b'5m/AY8LOYvc2MQ85ujlEEFKv0JgFoXzIiLlvDUze3roWlX0UHDIxIUddxHI3U6F9esMqpXK6q0UjTODn2i4YSLyAj4oTbhmDx9Q0'
-    b'O6Wriqu4Hlis5Wm5K9Y1IlNJQb9lQtMR2X6Eq8jLxnyBmMJ6CPn4G8w3TzrssITOhYF87HGH21EniLLot6FxRnfAdCGLt73b25iv'
-    b'YYUVOt5gzxfpNMXffelj+B95oZIALRKtXQjnW/yU5eOmo9ZBwyTDRLxwrhzipSmomJUzVCnXgjfbWVlm0JXSMP+xPy4KtiCzJrx6'
-    b'BpVvqJZ8CzWOL8tzMs1BqQawvoVfKuMBfz4Kcatcf9XX+kuyvyH7iLU9ZYwwuH7yJu6OIKDX/nuQcYVcjo3p3IMII/bRR3J+21J7'
-    b'ksDGBvdRq7CJVWGy/N1HNa8/kSUdU6c9pQXruI82AlOZxjKbIPVSt2k4yWGpWE1f9PABKSHatch+HnCH1iasfWSNYfp769rcgxj1'
-    b'VTM1ZfeMUg3NoNk0O3pjSvqZ0jYe6ocKXSaBPZ51kLZeKx2Fci913AEjzepi0v7qR7vqyyHj3XzW/QX46zbRJDlX7m1ZOCQTIwDr'
-    b'oeloHzfI5ntLkCRLEU3kG8YDhA620e1YwbjMHi4hH6ArWYMvfdX+4BC9dIlzZ9cMscx7zxe6Yeujx+iQ/jUE/9i/glO02arUla5u'
-    b'vSuYUd+WPq0cJr97j8MXNY5/0pjNb3vpIk9El+C12xjT4mc+Q5CzOULeIYc0xEwP7VzJJzKuFWvNVVD7CFqxpYLlzHEPX7lhhhz+'
-    b'LVPDigkdLX/cQDWzB50SRyM7E/SZmvC6CWeCwEy/WDrmw0ZinB1F/qbbtYV1s4dW5YTaGSRuWEpKtj5mn4iNH7P2tBI91c6KRUo6'
-    b'TIIBsRNmn5sjfr+mRMKTIxdKy8shpR4CgcyzYbdNzpoOk2C9Fh0631NXjzH2UNtXDPg2FMdQDqelkIicuutg+4x7rvnr4ygLZnkA'
-    b'44OBAXguM8L7g9RdTe4kQ49hefY6TQNEc72hO6S+UyD929QN1EL5KJ8FucqlhH50GKJLp0D9jngM8cn7suRr7nm+cBaFYjZsFQOS'
-    b'h42vdKybq+dgE2DRKKnb3elndXksSrGrQwts6+8cIK0CqGwDf3fhSOuXn4oAmOESZFbaYz/hEKClwyQgekImDgSy/8i6nUnLyIKI'
-    b'sN1xkHTTpQbW3fo8tEVUl9Y9LowoV2sTKiFqtspxhFkY8cVO+8XiTIeQf4+BVjYeOz6c9xaD3AP5KaLqvuuu1RKUD1yNdNQUPpLR'
-    b'sN0e/BZ2HKWIlnR5BhNsNB3PJVLVoTguKCfdPpq9UeXXarIYU3AbWxGbiMBvDWgjc1CSbfXGb8xXoQVv5+k23qnO6ghW7U9jKLoD'
-    b'4lv1z3+YaqbNsTmCgJNgIvVnxz/gWpdgqCut+ajQE7DrbIl8m5UNpSZPVEi68iwDKnywDityYh/+Z2SFo/n4aPH3pIy2Gydq6wit'
-    b'fFi4AYSBCVeIEgVJ8KWDnE5DbOaHBQFx+xAvZs2OESnqFhVQw3bHZ2uwilwMBFsar8+8qkSKHccs63YddhgFlfVmMxtsEQgNpsOx'
-    b'ip+Uyto/WSKcMwu+kUt6IC3Pw8ra+rQKF1W2I+JiQkPl6O+HCD/Tr/L7scdENEfAjcOPjBGiLRR96D1HNKr4TXNkyBTvrpXbWw11'
-    b'wXbjNMmExBQxFODvlN7bL5aTxfPV9HM3hk4T5cKsEQjmAGIyVnidWtF9SB+HNHzXRJhsXVnup9e02bCb72gPO3h+D/lrsU/d2/tI'
-    b'Z1G77jlFW+HkyzTj2Li6F4EI6iYMkW5SuhPQqAe1oWGB1IfJga8erpKGhn1dWiOY6VfWyyCq0G+2TCsBuhaSDOBOegFMunayGPfZ'
-    b'FL1uAAhPKYxbokFredIBzovN8DtHQk2Q3zV4ceAkrP3I8gLeWYVJk73nVHYkuTOQcV2cb/QcXxnIwRFHpxhvji/F8HP2EYoLybmM'
-    b'+Vd3OaUFyHcIlUE8UgwiDa+zobFIkmPIsai6G7HfO69arY14Jf3NzshgdZ8k1JX1uVJM812eMOTLyiBt8CRv3g4H7RTtsYzJ/2/s'
-    b'jWtvy5wzcFfBlOZ/Ye7qxNvA4kXKu7CzgKLHhOK5dINJkgp+eaHvkgbMhw+zff04F6dhYtmcd4Zikn3OzFO+IVYjYA+69MLcGwM3'
-    b'snsYOlKxMSSkvJXLCMnU9nctSXy7RHIhDI4clp5vPlRzcdWNXRpH/L2A7BieU35ekzbENTVfO3sEwZsLOsG+h0TVVdWLuFBh3l/Q'
-    b'+lIQQ1n1Iz2rZYCfbqa/pWN0AEMJAxtwyJa+M5iJENywrNn3xBhF61IoJse6G9gJpuCGajS+P0bvuHc4dbVdM2ivGAb61V6tnmLV'
-    b'iweK24OMg3Oud2RBL4tIVXitkhjXM6FgDfJpCbCtLmassKXmJOuAIyFdpQLmconLf5goQ3Tqyylx4hsWdovkbfF4rQCbk416Nzy9'
-    b'VlDtXaVgckoiwD393+V4vLoMHs+0llOOSMRmDTbMsG1drYtCbZnOrjHm7pgLIbd1d2dzRmZrLIncs9V4Hj0vD9H7SVD9Centhply'
-    b'iKJmVf6YIlXY3fZ5IfKZPjgMz0bH28KNJI8WLpdm6fX/VWT7pXVr5FiOQS8nEMqm5YyheVX1FviTIcGVfizJmtstXtOpZKBdbmLm'
-    b'6RyjyCIPkpZR4t3VfLpdkuD0bh3kfkJSvB2l/MwTDW6X9UTyfmL7+rqqUca+sBQtW9actLhkw+PPkrVglMwbMMyXMZhgYmVYHaFc'
-    b'nt5FJA53haJemhSpF6gMTa9qIMNqmSXQIWeiaseAACD4qvlwe5uU00Uy+avpvUJj/3g63EN5l+mxNMVpcAPoX/Y5rHK8qG9P/4qj'
-    b'4883R9vLay3wRUSRpHUowRQsSCHeJvQnI9v0/7GDScDIkVXpyN56fIrWSNZ7oUt4Y5r1aZsK5B113XQsAGnoCBnF/CZCOk295yOk'
-    b'RWjMQfLc/bH+a4il64X+wKrOUEyw9bEpG5LQ58JHT1JUF+D7sbol+OitPmOAw9U1m9xexgzAMrblDEUPNMPhHq4USXk4R5EtoxbE'
-    b'GfFTyw5qgLWoGhvNRjq/m8s6KxUBwNlj21M3e4vBwQHg9kP0ZHLz6ILLsPvFRhTvyBhjBpTYpe6cc7XuUoWqjx9cY1utcBS3Ii9T'
-    b'bdA4frKfCUJ+uk6VOxFLJ2ZmnKv5mUlYvARMgFL5eu73bdodoufaymw6sFnye75Kx2FYvzmI7K0jH7tXhqfUOrRw5/EJtmiuxbCl'
-    b'SdiDctStiHMVcBD9LZiu9Q0V6y9WDfWCySfxm7UCUdC4U87AgLrNObv28e5gN2+x4YZ1C899EMxtSPu2exseq/GwsXDptDfDVf7r'
-    b'nfBvsH/5WgLjGstf+Pi/luLeYcqc3CdGpQ2GtrXjKL/S5Agi444l3QBlYSpH08S2laks7VbpIU3ZNWVBk9eNz+k8S7sqmYqVpofU'
-    b'Xol31Do94bzbLjeaLRKLoDYl/k1Z2b2kZcdLu3rzMSCt/7YuLqQvVIDd8rVk9/fJ1HxAmWnJxPWF5MoAQUPEgM8kx7Aem23p6k45'
-    b'xg7p8UKxt+D1uxMvy4qwqFbaDkNai84XXRDUZiHHI0n38Vsos791DcVhO4JriwmOd1ZNYBpxY18R0cg5wZ8NH1Lb/qQnF92idroQ'
-    b'7XoM9npA6ihutWmx/eHPcPAlF5EdLqgzAYt42kmryHE05w+CjQuTnFWTTrAIdzUA1us1+BdGBSKJY3YOO8GeecM3bpxDEhYsU7+O'
-    b'F8p1pPLuf0aNaM6BwrdZBgoV6QR4GhuJsZkGEH4J1sLpWwYXA4rul3JCPjUB3Ii7iwJM2RbsYTnaFUF00kSQRvhUYXZTH/vZ43pn'
-    b'7hvmoA0c0H7q8NqN7sPrcj3ldH1Px5Vs5JU/K0maX4/qsfp6VVBdRnEFFiwm8QQvKdD0HHRR5e0ksV/geys7jOsRLfxDLAjRcA2t'
-    b'G9T203HXn6exmrhp2rHjFfhe+oDuiLeEDJ95eGG7L8WVIL9CH5lkFFb+KBT80SQ+py2X2jwXx3qElGvF/ATGOYWYHw7lRm87u7QO'
-    b'jqls0ALWOlLfe2GwFJnpN2r46qXSBK8YCkCRi+ZSPo8NSqEa+ej34f/fJlDYN+WWSWgrEfzTwrltnu97euOgFSc5ZK1Fsg+8wFQ1'
-    b'78Mqyy06MqgRPiwzbHC7DPCrMJU0jBe1wWHKzSLtppBk5s2Lqo7QeG9VTqR5p6A0KeLqtBPDgPq/PvdSaNu7rU9HLQML1r2XDiPu'
-    b'IKGkiRjfNkexQXQMRoxIxghpqUKEVRm/2r9cQJRKaPkkl4jmuqSkCKoMTooIrN+fw7RN2FaCGTq1pZfI6d5U7VFw0gOmoWeawqyd'
-    b'dXPBEqeDKmuZpL2aceFGAq/2oYp4Oe9ksEq21cicOyNJoL7dG9t6lxixmcLfwUH3UGluEw0xUD/aPEfsb/LSXCFfqFAZygAutBBH'
-    b'8hoDFOXMDiLNsxERbYzWP3Fly5611bA7B2ajJu4MAf+lu7kiFYEvXDCf4UKG87SzU4yLKfdKxpIlmng+hmjkKaisJ3zBr+PdZ1vw'
-    b'gEdx5nYvyBcckxV/hr9MBrM/+f7JXzOxr9ti69pqrvMHcYgIkKJkFoTUa1ta9jyL9kIeES6zyHzdZLhvZChZS8slawoiRsh9mN7e'
-    b'ap+7K5jNaeLTXmgTYaeUAQPjxxs8QtEve2H/sN8F6jrxnfLi2hfkjKKi/UodaQAdTCLZN10mXXe+9Vqu9+tlVRNpy8Yjg3nTRaR6'
-    b't4bq/9D8HqVGhNTzgJCadpTY+fvSJAT0F/UFeO8EzhceUY+b0yLbmXkJavkU6G4ztdgrwpeT1YqS+uRAYS2cnaA8TrC14rw4Vssn'
-    b'+LA+wf1hsWSKF26PWU2lr47zKQTKXYXWLCfAFXDGapb7Y96YQH1bHt4u0LJeY6omJDKAHHyZp6j5NqivOcY5J+7pXf2U07dYHiNA'
-    b'yZUPNswdWPDJfqLc/k+wl9yPLkASJcJgB/9tsagfBKVQMhrb5Yb102nIh+t8oZ49QNiI2RoHiWwN/LBbLdPR4v1FrUcNgVfhHGNz'
-    b'mu56q7GigGaF+SqCrBl52Zrh4Ln/gcXjDcjYPVMyQCmYSwswI7JPqpCK/84sMZwCjq74AYqyNyIZ8jwENcuRdTswgKXvuNs5tf3q'
-    b'DaEnG1oybx/JUHKkMH0LLA8gnfhbPNtamq6JFXBolfyq4nv92Bp0y8mhD6V+ZnEvx0qyS1aCvAf10S1a0fxdvy/OzUt2SyOXPhxJ'
-    b'L58hDdbrbBGsMZaloOPQxMgOOPWKlIf9cpz6A02g8HmLUn1hhPvVsgIyXawvK5CghCG5BkaGbP5k4viKAZP41mxV1vXe/Ig/bRPk'
-    b'AH/BmgfEPgeDl5LfgBOotlYf/QLvqbJNfWPMXhdWsnFEhY6BwjIZT82dAnwcyOFA/UXpkcWC1Mxup3vg19dyjqPOHOvjL19Gki5s'
-    b'BjiLYoEOAantCVwVkX7UYPqR3/s8vm/JDfw27saA/J1wL4cm6MUeNgloPz4+0gHmAhGt8U9CI41epqv6lg8EZgwpv+sIK3DOAu2Y'
-    b'6/JctxaRSujzWpZTRF+va2z2SgxE134mC504Aao8VdcXIoVaMQYXUD5KF2Sj48J242bU9KwUU22VXbVlbgKs5g7A3J/QpCOcuqlF'
-    b'rD/1tOF73et7C3O7SEd1dujqngIevQwTnssD+HF8eI7eDXgo7QL3bHBSYTX/ZCyAubNTK8Xt+7QuUm3SmLUIomDaY5f4VpofuDF4'
-    b'nrEe4Aupio9gl1/rGlVb5kgizvWbOCYwrUQ25ryvgttBkjm0pCnJ1DQLG8/fxpJbUJzOB0f/ympw53Gy4ukD343/S/aXGQUcvt8I'
-    b'7R0AeKdEBEVHt2S5vQHTfyw5LTyw7je+i34SvYk7zXNlBcgW6i5ogRUCMaaKrlVTj0eUa8d/3HUHDOae2spbu3tPCDu8XKI2VGIE'
-    b'EbzRZ8dO33I15E5pHwBq0nqjSasjKXbyQ4Fo6XXn57SqY9JAG945zo+byi5KM560OWL/Qci25L0BzueQFQGK/z3QlbK0Atwpi17H'
-    b'wbdXEkhUct/ZPPbCMyijm8wJF+E6ZajQqlxBYE/+VINQSmXa/crcv6skFey5TKwlh7it8QHHqsR4RFHGXRJ6/v9XKvEhX+2BXnkl'
-    b'+SGzypf1XSD5ZQP1XgQ2aDOxJfl92CKYacYcDGOzy1wC1WVGty3A1aJSSX3+NMz5LpzjPtaRvgSPShPaWC10jvvbtoxK0D2Ym3cl'
-    b'3tCS9L0pb6JbkwQsf8p5TgRiWNagNhIRdjucyq3i6UUpWQMUm9h6xcqGZ2UTkX7Xsw3+gFShHvMttDwK98OPF2THlhbF+H/kr+3X'
-    b'3NAwTTHRfzZn1pNjKqYZrhCbtgeEO5BMjnQOUTJ266R4te6qMaRuexiIAKWj5Bl1+AjLSOuxXojaAe4R/TZYtgQTrqdYt6TEUng0'
-    b'djT9uhMOQOso1udQbvMvOuF0KV65AEe8OfbYFj1IKrhEkpW1MvR6Hy3tJfFinzHCcALkXoqDU4kX+9HsspUP9kGXkICiWk2FqtCW'
-    b'QDDRakVnxa6W2zjffaAOR7S0bIu5yi8rqPnVumAP5LWMjPzrdmOzgUXyaNvydM1mgfCzTzOP+wZU7zyfW05Bp8F9g2P07pqTJN5/'
-    b'yphpIRwP17BWQQo39ivzQ0kkM19gK4veHst32XCXBIXvY7w03z6Fa0Xq7oQl6bIgijue5iTDq8/VyBmHHqnX+bVhghOH8hpSrswk'
-    b'LEUi8wAVoqw3J3O9bOUymxcPRtf34KEWnoCUeo73YeY1WpMlpjquch2lDQanXfzG6gX1WEMc81QG6n9DVSHXCgbg//mbJQtpuSFb'
-    b'BlxRfO8oKBj90RU3Sv5TP5p/72MBb+oc59qO1ZvEIxeB832qMWIgoTD/pH7fS77EQAmNFEDbDl750FF6zIAVJUtDm8KF+OYLwpGF'
-    b'RroL1vg6dbi66WRaN9j/3YVQMC8HyqeDpSpwq3S0anNgvwwoXC+E8FgrKAhxJBbXYO6PLvQZ/YhFpEdmooj1m2EDpzlaFvFDRuSj'
-    b'lzICFjIwglEtHstvqFy827M52gLqCcTPA53vueEJcGuBhNqR8ySAVn0cGn6h7QQBC2bxbBEnpybigCjb3J8uLRAxzCNlVXKr+ky/'
-    b'AVfRZr/JI5xkSCjC3JokmuWAZvOefxzOp5AK0KwWUzHSfFfn6W6FBg4K7g5xoaNeonAD7AgsXqInyHd7doSdcXQv5KLHWVPwqIQ3'
-    b'oYTlgUQOvo513jh4bnNz+IaI0edMYYP74X/YBopWTGmWSreOttupRFxtOONBJqk8qShtE5epFnktNeJNUociw3KFHOVJUbj8xmU7'
-    b'K7rE92P/zVTAIIY6xWJtCnS10HDKyqdcO9FCn+bMveWyEIHxJ62T1/LoFo4Jh3Bte7x+I4wy51WnD5nka8IQ+2b4GSm18dPUiktE'
-    b'5ZFBgCtsUMYcwZc9LKkXFmjn3AjAeJ6Vhda1s0wzRU3ZKAYlEny8vqwldkLUQ+xJrJFUpCgJgKsJnsiigu5nOVBuwlCz/mWK8+dP'
-    b'puuGscv529n1kBQyqAbdepEIAqw7PuVVBZqg0aDsstcBB5jslK4y2Trs0g4mc3/dd0VhqLxH+h5rbx17COVEai6ePcToQDI0IBmK'
-    b'smmlL+tv5DyoXtJn/FtccIQYFxejGXES6VYd9jGRnpnwsCrDJs56qtaUAnm0Kr1NMAw/X9uw+it/M2wlJpTbPpOMLygr+gPmnFjh'
-    b'lLRj0h5PSgnmEdaasd1TdY+0+CYS0pZIXXHqkxr9lDTr0sNMUVgc1lldwpcT3L1mY9zXxwxbxzX7F1uXa2guR6rjF7g9v9v//CyH'
-    b'M0s8l8Lia22ZxNi1RSP4XfJc6UjKOZXEwfhZdi0Y9tF9u25BQyHin9UivBPqKq2C01puUwo8v9u3FXYWcFBpzWOV9MdBViCZGO1G'
-    b'tM9avuAOwJMFEwgQJbebP1cZ7nSzcmRx7ar2C1rxCR99TWideVRjF1BGVqCqTwEJTwIyMxQEsu8SAes0F6vMLA0zyddOoXDNjz7x'
-    b'qj086//W1M2hxz7wVgtjmWq+xqSOi1ZchCzAgAI/gOYVS3gFaGllJ4CkKogvRbN+WulzabJZG1DiUpwY/3sq0MykisB7IdgkbElb'
-    b'OyasR27CpPQo5eg3fumbnnddJT5vjBbwaeDH1jekpoWlCkhQ9krahtWsHCfiEbKW5Qnvhs81q2alDzif/pfpB2FuK6/sRUcKxGwV'
-    b'aKss8n4P0tE+wSm836JJHIW2zHrWE8gCmNFXz0urbXNDPy0Jw6qRR5dkwCe2+oF5Y2E7nOoPSgfqCSquvU8HmgBv4Ew4DtaG6agj'
-    b'Mw62EqhJwaVOEZ6t9w2A+8Q3C/VEB/dLz+dcOyMApRVPsqad9iPYKhCM/WWU0NRxJGW65XF+ZHng95C9DgacayWa9nAMiFsV3ufE'
-    b'XxI1Wq60pXSvtBVMG8GwYsL0yEOibKnYn5bxREwBMhfDNAsyPp8SU1UJ2vpWDjjVgos/F1ZCTT8IyfbXxeCvOSGvoMM6sU0EFN3C'
-    b'qPMJrbfYLBaF9Vsx79MXzk+UJJaWg7hleatKXwLc7zSeDZOH4zCOBXhTf1pTYl0sQ12Dcs7MBi658cTAZE2VUWENGCvs9zNct2K1'
-    b'wi/mFN7r5gO0T1XPsEaU3K3EaCm23DX24ssF+JhBRlun/MQo8MEKBJurnzsHmSiXYR7uP9rutGWBM1OfA46A8TkgQ9odRSPMqkNz'
-    b'/aK65779d2+Bn5wZ1fDDKBtEcJYHk4P6BmaR6CJj63O3glJVe+AyUeSXu9w9ifowPXKzdqigI57O48SwgNss4OPArwS9FRS0byng'
-    b'k7LFp/vpBNvEwg+eD7z9xC6/p1IeQ0kh8r+WbKb+g6jVUbuWqHc69y4aZCLVmBkG+17OwbB1K0a8PJQ33QM72VggdI3RHOTLzEhi'
-    b'DPqcsYaUHO0+hEK5vk3Gsd+qR/HDEewFxFl5RU/iPXeH3ZMJ203W8PKL8EfzFf1l45ZB6y+Bw3U7eLv4O7kHQnYZhFu8KDr5hcGq'
-    b'8fXeN1lk6hH4m+/9EYhtI8TZ5DfBZZJGfq6wP+QQ6oemjHebI/Q5jBGu7ge0PL3DFZk9oKxy2WfM6ThgGT6iAmByMlgPgqqAwVcy'
-    b'frPqwyr5g14/GJmX4+MrbnzFTL+9MgtFzRFNNRfmVrs8735JA+fxmUaqYKOoykDdC4cOh7wT/vgNKiGzQnlME8Dp32IKm83Tl6ws'
-    b'rOOqqpl9aSeZhfwnxwI9yIpxhIatT+ykGtTF+E0MHc8pxuhIYvCNWp37fEYlwpucJlWelAPz+gugZ393PD39eSguOwfKrLn/bMnL'
-    b'3FP0a7KBSwDCC0AQzHKP1J3uNtFDeItPWZjmtEi5+MPL8BrqMv1zurBiTvcvNST9gTZsy+Bj2i8CoDuU6dPW0dGZwDOZuVTWIzHQ'
-    b'ihrRtbMOJbF6VPztb7LobVhMDV33gTToVa4emB5+kc2F1LxudNH7Vo4UJnFFO55Xz2D+8SZxm2YOUrrmomAu9t25UUixnHdtMgHg'
-    b'KnzC2hreAvL8gjDq1ROoq62FyvzFJYOF2SavVtG86A6XSN1X2L4CqWr5m1OMnPhk5dvRLUg6SuDQahhnckeTtixcNsTqE5FPjHGh'
-    b'QSNDoyceMbUveQE7B9h+Z8K7tYxUpD+1FV8xfF0MuFxCODGlel3oKZPA9jGpFVh3muctGdJk3CdMmJrvKSgD5wlGgvM7w26pcjqN'
-    b'e5Nw/xJMSEJ5h93pek0b9vHlX2+w/vsDjl5kwl51cUjZ1QNY3kT1TK0gRfG1buO7KSXSS9YKRxFsgw8sSDrJABw51dZIMYfVgS/b'
-    b'MkwQn+rWeuMzrrn+RCHI9jIZ7UhJWD80K1we4+9QNf4/KGUGn/GnoWdCWz+V2OyBqvVrWKMRsWpIGGwoEwuvDawPC5olP/h1rqnq'
-    b'yQFil3ZroiAl5bEkiTuEyuiisaxaIkbcqmJ21CVtAd9558bgV2wKOMCP/upoica0YnJHjSXOnQsYM9BuRMYH4X7AhfUmBSWPA5UE'
-    b'6y6dtfR0jpEzE8JJVso1G6Ibk8zLgThUQKO70kTXfrWPZ9kOzgt+GbySpt933meQye2HNWU/TfZfoWvWZ6NART5dl449z7KhpIXe'
-    b'5Xgwa7gXQ590sOt4mZinrYlRLsr6sGEEck5Hh0t8VPSDE9oOD+ud+xw0OckCB+yBvOXu5z6inh4+C95pm9e2/P1JkKccQtWd94CL'
-    b'vzyhThdhDnQX0b204b3Z1Lmr8xmjTKPhDTBxbXhgq+qDaaaxKMwkfbplX0KHgHq8G4Hgm5fUwyij9Tvm2gnCrWOCg9YLQxYnwLTd'
-    b'BjowiRjpXkzcAwDmBZd9Er0ZFv07+9TK5fx6nnk8bvpD29SfhlxZGu3XojkH6R5tR5cXAwRsWKwlTyQ2pM464PL9rGJGgEJHf1UR'
-    b'pqmD4t02+5W2rCD9vJW/p/5he2FuGlbuXwQg2PhDGxI9WfpCKvlVcj8G0hw02jeCnImLjcmwImUN3lbLG8wQ3E+jbfiOj2XkheZk'
-    b'38Oo6p0TGLYElX4r4od5IjsC/ZkaTFet3YzYW6oFeHiCk9v6z8Sl0WcRNRUBBUD5T9dJ03cVHaaBhwD79Dbt3j7SInAMTrlv8gq8'
-    b'fjDvjvsPRZx6B520uRsqiZalHqKg9rO86Dxv3TFgY/zjLKtGJRrqCOYJ6Myf48UZcJBqZ1b58F1dJ4wQgwP5huC9BkiA+GLFSEQ/'
-    b'B7SX9lb+94fJjcLWIYMbmA17jGyWDoKmad+FbO34KZDA8yJj72YpzHdOJB95sfoeYrAo4qyTAjnp4h6s2c8E5zTDtaLONKaVOdDW'
-    b'j7BJjPMZnRGue6ZAIsdhiCNhD/16xrUDYSWTl29oxDnahLm3FZERttnbOMYSZ+lSAd6fPd6VfEAQd8vovHnCMBcCBKeHvxFtxfSq'
-    b'oCeJCBxaKVh8c2IC9nmcs6ozhnXnqchP/Y9E0JG17VIFAckT9MA5f0d0oaTiTJrwJQ0jeo8a2ydmaMyCuC2ttWwZUIGadian5uHb'
-    b'oEjFAUgZ0X8sMZ7fHuY9Vx1ApLBcjtyL3ah3NEev0s9px7FXu2Zn1ajRYm+NxU+8uao+zF4G679OTWUUXOcl5lWmolWswC/ESesj'
-    b'PCt2sfO91gauoBAsTPsBfGKgZONtk2Omdi/cQqeW6yiQ4UXEPFiMtxq2gCm+h4hbTRg/RSNBo1Cx5+G+FD5CriI7k6lhw8wPiBmr'
-    b'+emWK4/YhIbaJDC3V+CbgWyKAvjcaVv1O+opHKPMDo90M5WQQy1EwF5NFKgpy0AYMBXCPmz4WLziRRXLMZB1ivm3E8VEQIrNQ+KT'
-    b'N1OzSLW5cROwHr/dsqjkGEZ+34B/mdBzYnurTpDxT8HaCPrMoOka7tWR2uTIvUVf1mn/yuhOKbQzIuwro77GT7xk7DWPlCHRFJiJ'
-    b'B6trEdP419xqhsDK6SyPZJ9yoc8JRb0mRI1nATwSnLUqWOwfPg2GHbZh31hz0JQru0yfLmRP5FGZvSjv60Nxf0nH0bjS1PO7YGDr'
-    b'VdZme0wOl8bL2wYf5QAHMSWnebDnX1TfIGF23qwEl+lKS04ewEEz0aS0JvWkdqyb5OLlQZjvkBvPGTyfDToixkta0niurUECIjKI'
-    b'eB8qitYcXJZw3JgFoFSowUJGMkJA'
-)
-
+_FRIENDS_BLOB = b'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'
 def _load_friends() -> None:
     import base64 as _b64
     import hashlib as _hl
@@ -4626,6 +5205,11 @@ try:
 except Exception:
     _print_exception('BetterParty: friends module failed to load '
                      '(friends features disabled)')
+
+# The friends module ships with the updater disabled (Nizar's local build);
+# the main release keeps GitHub auto-update on so everybody gets new versions.
+_FR_UPDATE_REPO = ('https://raw.githubusercontent.com/DrapBS/EPW/main/'
+                   'Enhanced_PartyWindow.py')
 
 
 def _fr_open_inbox() -> None:  # type: ignore[no-redef]
@@ -4969,11 +5553,50 @@ _ORIG_PARTY_WINDOW = bui_party.PartyWindow
 
 
 def _party_window_factory(origin: Sequence[float] = (0, 0)):
+    global _ACTIVE_PARTY_WINDOW
     try:
-        return BetterPartyWindow(origin=origin)
+        window = BetterPartyWindow(origin=origin)
+        # Keep the controller alive while its widgets are visible. Its button
+        # callbacks are weak by design; without this owner reference they can
+        # become no-ops immediately after the factory returns.
+        _ACTIVE_PARTY_WINDOW = window
+        return window
     except Exception:
+        _ACTIVE_PARTY_WINDOW = None
         _print_exception('BetterPartyWindow failed; using the stock window')
         return _ORIG_PARTY_WINDOW(origin=origin)
+
+
+_EPW_OVERRIDE_LOGGED = False
+
+
+def _install_party_window_override() -> bool:
+    """Install our filename-independent PartyWindow factory."""
+    global _EPW_OVERRIDE_LOGGED
+    try:
+        import sys as _sys
+        module = _sys.modules.get(__name__)
+        if module is not None:
+            # Keep the compatibility alias only when it is unused or already
+            # points to this module; never steal another plugin's module name.
+            existing = _sys.modules.get('Enhanced_PartyWindow')
+            if existing is None or existing is module:
+                _sys.modules['Enhanced_PartyWindow'] = module
+        changed = getattr(bui_party, 'PartyWindow', None) is not _party_window_factory
+        bui_party.PartyWindow = _party_window_factory
+        if changed or not _EPW_OVERRIDE_LOGGED:
+            print('[EPW] PartyWindow override installed; '
+                  f'module={__name__}; file={globals().get("__file__", "<unknown>")}')
+            _EPW_OVERRIDE_LOGGED = True
+        return True
+    except Exception:
+        _print_exception('EPW: PartyWindow override installation failed')
+        return False
+
+
+# Installing here makes the UI replacement happen immediately when the
+# plugin module is imported, rather than relying only on __init__ ordering.
+_install_party_window_override()
 
 
 def _hot_reload() -> None:
@@ -4985,26 +5608,28 @@ def _hot_reload() -> None:
     re-installs the party-window factory and hooks.
     """
     try:
-        import importlib, sys
-        mod_name = __name__
-        if mod_name not in sys.modules:
-            bui.screenmessage('EPW: hot-reload skipped (module not in sys.modules)',
-                              color=(1, 0.7, 0.3))
-            return
-        mod = sys.modules[mod_name]
-        # Re-read the file from disk
-        import inspect, os
-        path = inspect.getfile(mod)
+        import sys, inspect, os
+        # Resolve from the exported plugin class first; its __module__ is the
+        # actual module identity chosen by BombSquad for whatever filename
+        # the user installed.  Never assume the module is named
+        # 'Enhanced_PartyWindow'.
+        module_name = getattr(BetterPartyPlugin, '__module__', None)
+        mod = sys.modules.get(module_name) if module_name else None
+        path = globals().get('__file__') or inspect.getfile(BetterPartyPlugin)
+        if mod is not None:
+            path = getattr(mod, '__file__', None) or path
         if not os.path.isfile(path):
             bui.screenmessage('EPW: hot-reload skipped (file not found)',
                               color=(1, 0.7, 0.3))
             return
         with open(path, 'r', encoding='utf-8') as _f:
             new_src = _f.read()
-        # Exec into the module's own namespace — updates all globals in-place
-        exec(compile(new_src, path, 'exec'), vars(mod))  # type: ignore[arg-type]
+        # Exec into the live module namespace when available; fall back to
+        # this module's globals if a loader used a nonstandard module registry.
+        target_ns = vars(mod) if mod is not None else globals()
+        exec(compile(new_src, path, 'exec'), target_ns)
         # Re-patch the party window factory and hooks
-        bui_party.PartyWindow = _party_window_factory
+        _install_party_window_override()
         _install_hooks()
         bui.screenmessage(f'EPW updated to {__version__} ✓', color=(0.4, 1.0, 0.6))
         bui.getsound('ding').play()
@@ -5053,7 +5678,7 @@ def _fr_post_update_to_inbox(version: str, download_url: str) -> None:
         _print_exception('BetterParty: _fr_post_update_to_inbox failed')
 
 
-def _watch_for_update(original_mtime: float) -> None:
+def _watch_for_update(original_mtime: float, path: Optional[str] = None) -> None:
     """Background thread: watch the mod file; notify inbox when it changes.
 
     When a new version is detected the user gets an inbox notification with a
@@ -5062,12 +5687,9 @@ def _watch_for_update(original_mtime: float) -> None:
     """
     try:
         import inspect, os, time as _time
-        mod_name = __name__
-        import sys
-        mod = sys.modules.get(mod_name)
-        if mod is None:
-            return
-        path = inspect.getfile(mod)
+        path = path or globals().get('__file__')
+        if not path:
+            path = inspect.getfile(BetterPartyPlugin)
         # Poll every 2 seconds for up to 5 minutes
         deadline = _time.time() + 300
         while _time.time() < deadline:
@@ -5101,6 +5723,7 @@ def _watch_for_update(original_mtime: float) -> None:
 class BetterPartyPlugin(babase.Plugin):
 
     def on_app_running(self) -> None:
+        _install_party_window_override()
         _fr_install_mainmenu_button()
         _fr_start()
         try:
@@ -5110,7 +5733,7 @@ class BetterPartyPlugin(babase.Plugin):
             _mod_path = inspect.getfile(type(self))
             _mtime = os.path.getmtime(_mod_path)
             threading.Thread(
-                target=_watch_for_update, args=(_mtime,), daemon=True).start()
+                target=_watch_for_update, args=(_mtime, _mod_path), daemon=True).start()
         except Exception:
             pass
         try:
@@ -5141,5 +5764,5 @@ class BetterPartyPlugin(babase.Plugin):
     def __init__(self) -> None:
         super().__init__()
         _migrate_history()
-        bui_party.PartyWindow = _party_window_factory
+        _install_party_window_override()
         _install_hooks()
