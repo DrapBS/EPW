@@ -54,7 +54,6 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.7 > 3.8 (Menus: Invite-style flat buttons; 'Translate settings' label)
 # Updated: 3.6 > 3.7 (Fix: options menu empty — no spacerwidget in bauiv1)
 # Updated: 3.5 > 3.6 (i18n ar/en/es/fr + language picker, styled settings menu, gear icon button)
-# Updated: 3.11 > 3.12 (Friends diagnostics: log exceptions + state report)
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
@@ -5241,33 +5240,6 @@ def _fr_install_diag() -> None:
                 pass
             orig(res)
         fr._on_poll_fail = _wrapped
-
-        orig_call = fr._call
-        err_seen: set = set()
-
-        def _call_logged(conn, op, data, timeout):
-            try:
-                return orig_call(conn, op, data, timeout)
-            except Exception:
-                import traceback as _tb
-                msg = _tb.format_exc()
-                key = msg.strip().splitlines()[-1]
-                if key not in err_seen:
-                    err_seen.add(key)
-                    print('[EPW friends] _call(%s) raised:\n%s' % (op, msg))
-                raise
-        fr._call = _call_logged
-
-        def _report() -> None:
-            try:
-                print('[EPW friends] state: name_set=%s net=%s loaded=%s '
-                      'auth_error=%r tokens=%d run=%s' % (
-                          bool(fr.my_name), fr.net, fr.loaded,
-                          fr.auth_error, len(fr.tokens), fr._run))
-            except Exception:
-                pass
-        babase.apptimer(25.0, _report)
-        babase.apptimer(60.0, _report)
     except Exception:
         pass
 
