@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.13 > 3.14 (chat search and local player filters)
-__version__ = 'v3.14'
+# Updated: 3.14 > 3.15 (chat search text alignment)
+__version__ = 'v3.15'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2785,7 +2785,7 @@ class _ChatSearchWindow(_Overlay):
         self.button(position=(18, h - 54), size=(34, 34),
                     label=_special_char(bui.SpecialChar.CLOSE),
                     on_activate_call=self.close)
-        self.text('light', position=(w / 2, h - 79),
+        self.text('light', position=(28, h - 79),
                   size=(w - 56, 32), scale=0.48,
                   text=_T('chat_search_hint'), maxwidth=w - 68,
                   h_align='center', v_align='center')
@@ -2826,7 +2826,7 @@ class _ChatSearchWindow(_Overlay):
                     on_activate_call=self._open_mutes,
                     _button_style='neutral')
         self._count = self.text(
-            'light', position=(w / 2, 222), size=(w - 60, 18),
+            'light', position=(30, 222), size=(w - 60, 18),
             scale=0.48, text='', h_align='center', v_align='center')
         self._scroll = bui.scrollwidget(
             parent=self._root, position=(22, 18), size=(w - 44, 190),
