@@ -251,8 +251,10 @@ _CFG_HUB_TAB = 'BetterParty_HubTab'
 _CFG_HUB_SORT = 'BetterParty_HubSort'
 _CFG_AUTO = 'BetterParty_Auto'
 _CFG_SAVED_MSGS = 'BetterParty_SavedMsgs'      # list of saved chat messages
+_CFG_MUTED_PLAYERS = 'BetterParty_MutedPlayers'
 _CFG_TRANS_LANG = 'BetterParty_TransLang'      # target language for translation
 _MAX_SAVED_MSGS = 50
+_MAX_MUTED_PLAYERS = 200
 
 _FX_LEVEL_NAMES = ['Off', 'Low', 'High']
 _SPEED_VALUES = [0.5, 1.0, 1.8]
@@ -338,13 +340,79 @@ _I18N: Dict[str, Dict[str, str]] = {
     'menu_credits': {'en': 'Credits', 'ar': 'عن المود', 'es': 'Créditos', 'fr': 'Crédits'},
     'menu_backup': {'en': 'Settings backup', 'ar': 'نسخ الإعدادات احتياطياً',
                     'es': 'Copia de ajustes', 'fr': 'Sauvegarde des réglages'},
+    'menu_chat_search': {'en': 'Search chat', 'ar': 'البحث في الشات',
+                         'es': 'Buscar en el chat', 'fr': 'Rechercher dans le chat'},
+    'menu_muted_players': {'en': 'Muted players', 'ar': 'اللاعبون المكتومون',
+                           'es': 'Jugadores silenciados', 'fr': 'Joueurs ignorés'},
+    'chat_search_title': {'en': 'Chat Search', 'ar': 'البحث في الشات',
+                          'es': 'Buscar en el chat', 'fr': 'Recherche dans le chat'},
+    'chat_search_hint': {
+        'en': 'Search recent game-held chat and saved messages. EPW does not store a new transcript.',
+        'ar': 'ابحث في سجل الشات الحالي والرسائل المحفوظة. لا ينشئ EPW سجلاً جديداً.',
+        'es': 'Busca en el chat reciente del juego y mensajes guardados. EPW no crea un historial nuevo.',
+        'fr': "Recherche dans le chat récent du jeu et les messages enregistrés. EPW ne crée pas de nouvel historique."},
+    'chat_search_text': {'en': 'Message text', 'ar': 'نص الرسالة',
+                         'es': 'Texto del mensaje', 'fr': 'Texte du message'},
+    'chat_search_player': {'en': 'Player filter', 'ar': 'تصفية اللاعب',
+                           'es': 'Filtrar jugador', 'fr': 'Filtre joueur'},
+    'chat_search_recent': {'en': 'RECENT', 'ar': 'حديث', 'es': 'RECIENTE',
+                           'fr': 'RÉCENT'},
+    'chat_search_saved': {'en': 'SAVED', 'ar': 'محفوظ', 'es': 'GUARDADO',
+                          'fr': 'ENREGISTRÉ'},
+    'chat_search_results': {'en': '{n} results (max 100 shown)',
+                            'ar': '{n} نتيجة (يعرض 100 كحد أقصى)',
+                            'es': '{n} resultados (máx. 100)',
+                            'fr': '{n} résultats (100 max.)'},
+    'chat_search_none': {'en': 'No matching messages',
+                         'ar': 'لا توجد رسائل مطابقة',
+                         'es': 'No hay mensajes coincidentes',
+                         'fr': 'Aucun message correspondant'},
+    'chat_search_failed': {'en': 'Could not read chat messages',
+                           'ar': 'تعذّرت قراءة رسائل الشات',
+                           'es': 'No se pudieron leer los mensajes',
+                           'fr': 'Impossible de lire les messages du chat'},
+    'chat_search_go': {'en': 'Search', 'ar': 'بحث', 'es': 'Buscar',
+                       'fr': 'Rechercher'},
+    'chat_search_clear': {'en': 'Clear', 'ar': 'مسح', 'es': 'Limpiar',
+                          'fr': 'Effacer'},
+    'chat_search_mutes': {'en': 'Manage mutes', 'ar': 'إدارة الكتم',
+                          'es': 'Gestionar silencios', 'fr': 'Gérer les joueurs ignorés'},
+    'muted_title': {'en': 'Muted Players', 'ar': 'اللاعبون المكتومون',
+                    'es': 'Jugadores silenciados', 'fr': 'Joueurs ignorés'},
+    'muted_none': {'en': 'No players are muted locally.',
+                   'ar': 'لا يوجد لاعبون مكتومون محلياً.',
+                   'es': 'No hay jugadores silenciados localmente.',
+                   'fr': 'Aucun joueur n’est ignoré localement.'},
+    'muted_unmute': {'en': 'Unmute {n}', 'ar': 'إلغاء كتم {n}',
+                     'es': 'Activar a {n}', 'fr': 'Réactiver {n}'},
+    'muted_added': {'en': 'Locally muted {n}.',
+                    'ar': 'تم كتم {n} محلياً.',
+                    'es': '{n} silenciado localmente.',
+                    'fr': '{n} ignoré localement.'},
+    'muted_removed': {'en': 'Locally unmuted {n}.',
+                      'ar': 'تم إلغاء كتم {n} محلياً.',
+                      'es': '{n} reactivado localmente.',
+                      'fr': '{n} réactivé localement.'},
+    'muted_failed': {'en': 'Could not update the local mute list.',
+                     'ar': 'تعذّر تحديث قائمة الكتم المحلي.',
+                     'es': 'No se pudo actualizar la lista de silencios.',
+                     'fr': 'Impossible de mettre à jour la liste des joueurs ignorés.'},
+    'muted_no_account': {
+        'en': 'This player has no account ID; local mute is unavailable.',
+        'ar': 'لا يملك هذا اللاعب معرّف حساب؛ الكتم المحلي غير متاح.',
+        'es': 'Este jugador no tiene ID de cuenta; no se puede silenciar localmente.',
+        'fr': "Ce joueur n’a pas d’identifiant de compte ; l’ignorance locale est indisponible."},
+    'mb_mute_local': {'en': 'Mute locally', 'ar': 'كتم محلي',
+                      'es': 'Silenciar localmente', 'fr': 'Ignorer localement'},
+    'mb_unmute_local': {'en': 'Unmute locally', 'ar': 'إلغاء الكتم المحلي',
+                        'es': 'Reactivar localmente', 'fr': 'Réactiver localement'},
     'backup_title': {'en': 'Settings Backup', 'ar': 'نسخة احتياطية للإعدادات',
                      'es': 'Copia de seguridad', 'fr': 'Sauvegarde des réglages'},
     'backup_warning': {
-        'en': 'Includes saved messages and favorite server addresses. Keep it private; friend login credentials are excluded.',
-        'ar': 'تتضمن الرسائل المحفوظة وعناوين السيرفرات المفضلة. احتفظ بها خاصة؛ بيانات دخول الأصدقاء غير مضمنة.',
-        'es': 'Incluye mensajes guardados y direcciones favoritas. Guárdala en privado; no incluye credenciales de amigos.',
-        'fr': 'Inclut les messages enregistrés et les adresses favorites. Gardez-la privée ; les identifiants amis sont exclus.'},
+        'en': 'Includes saved messages, favorite servers, and muted player IDs. Keep it private; friend login credentials are excluded.',
+        'ar': 'تتضمن الرسائل المحفوظة والسيرفرات المفضلة ومعرّفات اللاعبين المكتومين. احتفظ بها خاصة؛ بيانات دخول الأصدقاء غير مضمنة.',
+        'es': 'Incluye mensajes guardados, servidores favoritos e IDs silenciados. Guárdala en privado; no incluye credenciales de amigos.',
+        'fr': 'Inclut les messages enregistrés, les serveurs favoris et les identifiants ignorés. Gardez-la privée ; les identifiants amis sont exclus.'},
     'backup_input': {'en': 'Paste backup text here', 'ar': 'ألصق نص النسخة هنا',
                      'es': 'Pega aquí la copia', 'fr': 'Collez la sauvegarde ici'},
     'backup_copy': {'en': 'Copy backup', 'ar': 'نسخ النسخة',
@@ -2125,7 +2193,7 @@ _SETTINGS_BACKUP_VERSION = 1
 _MAX_SETTINGS_BACKUP_CHARS = 65536
 _BACKUP_SETTING_KEYS = (
     _CFG_THEME, _CFG_FX, _CFG_SPEED, _CFG_HUB_TAB, _CFG_HUB_SORT, _CFG_AUTO,
-    _CFG_SAVED_MSGS, _CFG_TRANS_LANG, _CFG_LANG, _CFG_TEXTURE,
+    _CFG_SAVED_MSGS, _CFG_MUTED_PLAYERS, _CFG_TRANS_LANG, _CFG_LANG, _CFG_TEXTURE,
     _CFG_TEXTURE_NAME, _CFG_RECONNECT, _CFG_ALERTS, _CFG_QUICK, _CFG_CMDS,
     _CFG_AUTO_SEND, _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O, _CFG_TRANS_SRC_Y,
     _CFG_TRANS_TGT_Y, 'BetterParty_AutoGreet', 'PartyWindow_Wave_Colors')
@@ -2142,6 +2210,70 @@ _BACKUP_STRING_KEYS = {
     _CFG_TEXTURE, _CFG_TEXTURE_NAME, _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O,
     _CFG_TRANS_SRC_Y, _CFG_TRANS_TGT_Y,
 }
+
+
+def _local_muted_players() -> List[Dict[str, str]]:
+    records = babase.app.config.get(_CFG_MUTED_PLAYERS, [])
+    if not isinstance(records, list):
+        return []
+    return [
+        {'account': item['account'], 'name': item['name']}
+        for item in records
+        if (isinstance(item, dict)
+            and set(item) == {'account', 'name'}
+            and isinstance(item['account'], str) and item['account']
+            and len(item['account']) <= 255
+            and isinstance(item['name'], str) and len(item['name']) <= 120)
+    ][-_MAX_MUTED_PLAYERS:]
+
+
+def _set_local_player_muted(account: str, name: str, muted: bool) -> None:
+    if not account or len(account) > 255:
+        raise ValueError('A valid player account ID is required')
+    cfg = babase.app.config
+    records = _local_muted_players()
+    records = [item for item in records if item['account'] != account]
+    if muted:
+        records.append({'account': account, 'name': name[:120]})
+    cfg[_CFG_MUTED_PLAYERS] = records[-_MAX_MUTED_PLAYERS:]
+    cfg.commit()
+
+
+def _chat_message_sender(message: str) -> str:
+    return message.split(':', 1)[0].strip() if ':' in message else ''
+
+
+def _saved_message_sender(message: str) -> str:
+    return message.split(' • ', 1)[0].strip() if ' • ' in message else ''
+
+
+def _is_local_mute_match(sender: str, account: str,
+                         records: List[Dict[str, str]]) -> bool:
+    if account:
+        return any(item['account'] == account for item in records)
+    sender_key = sender.strip().casefold()
+    return bool(sender_key) and any(
+        item['name'].strip().casefold() == sender_key for item in records)
+
+
+def _search_chat_entries(recent: List[str], saved: List[str],
+                         query: str, player_filter: str
+                         ) -> List[Tuple[str, str, str]]:
+    query = query.strip().casefold()
+    player_filter = player_filter.strip().casefold()
+    matches = []
+    for source, messages in (('recent', recent), ('saved', saved)):
+        if not isinstance(messages, list):
+            continue
+        for raw in reversed(messages):
+            if not isinstance(raw, str):
+                continue
+            sender = (_chat_message_sender(raw) if source == 'recent'
+                      else _saved_message_sender(raw))
+            if (query in raw.casefold()
+                    and player_filter in sender.casefold()):
+                matches.append((source, raw, sender))
+    return matches
 
 
 def _validate_settings_backup(payload: Any
@@ -2169,6 +2301,15 @@ def _validate_settings_backup(payload: Any
                     or any(not isinstance(item, str) or len(item) > 4000
                            for item in value)):
                 raise ValueError('Invalid list setting')
+        elif key == _CFG_MUTED_PLAYERS:
+            if (not isinstance(value, list) or len(value) > _MAX_MUTED_PLAYERS
+                    or any(not isinstance(item, dict)
+                           or set(item) != {'account', 'name'}
+                           or not isinstance(item['account'], str)
+                           or not item['account'] or len(item['account']) > 255
+                           or not isinstance(item['name'], str)
+                           or len(item['name']) > 120 for item in value)):
+                raise ValueError('Invalid muted players setting')
         elif key == _CFG_FX:
             if type(value) is not int or value not in (0, 1, 2):
                 raise ValueError('Invalid effects setting')
@@ -2313,7 +2454,7 @@ def _options_items() -> Tuple[List[str], List[str]]:
     tgt_y = cfg.get(_CFG_TRANS_TGT_Y, 'English')
     return (['profile', 'mute', 'clear', 'autosend', 'reconnect', 'alerts',
              'autogreet', 'copyip', 'trans_settings', 'language', 'backup',
-             'credits'],
+             'chat_search', 'muted_players', 'credits'],
             [_T('menu_profile'),
              _T('menu_unmute') if muted else _T('menu_mute'),
              _T('menu_clear'),
@@ -2325,6 +2466,8 @@ def _options_items() -> Tuple[List[str], List[str]]:
              _T('menu_trans'),
              _T('menu_lang'),
              _T('menu_backup'),
+             _T('menu_chat_search'),
+             _T('menu_muted_players'),
              _T('menu_credits')])
 
 
@@ -2342,6 +2485,11 @@ def _options_choice(choice: str, party: Any = None) -> None:
     elif choice == 'clear':
         if party is not None:
             party._clear_chat()
+    elif choice == 'chat_search':
+        if party is not None:
+            _ChatSearchWindow(party)
+    elif choice == 'muted_players':
+        _MutedPlayersWindow(party)
     elif choice == 'autosend':
         enabled = not bool(cfg.get(_CFG_AUTO_SEND, True))
         cfg[_CFG_AUTO_SEND] = enabled
@@ -2392,7 +2540,7 @@ def _options_choice(choice: str, party: Any = None) -> None:
     elif choice == 'language':
         _open_lang_picker(party)
     elif choice == 'backup':
-        _SettingsBackupWindow()
+        _SettingsBackupWindow(party)
     elif choice == 'credits':
         _open_credits()
 
@@ -2494,7 +2642,8 @@ class _Overlay:
 class _SettingsBackupWindow(_Overlay):
     """Export and restore EPW settings using a private clipboard backup."""
 
-    def __init__(self) -> None:
+    def __init__(self, party: Any = None) -> None:
+        self._party_ref = weakref.ref(party) if party is not None else None
         w, h = 520.0, 360.0
         super().__init__(w, h, [
             (12, h - 58, w - 24, 46, 12, 'head'),
@@ -2576,6 +2725,12 @@ class _SettingsBackupWindow(_Overlay):
             bui.screenmessage(_T('backup_failed'),
                               color=(1.0, 0.45, 0.35))
             return
+        party = self._party_ref() if self._party_ref is not None else None
+        if party is not None:
+            try:
+                party._reload_chat_messages()
+            except Exception:
+                _print_exception('EPW chat refresh after backup restore failed')
         self.close()
         bui.getsound('ding').play()
         bui.screenmessage(_T('backup_restored'),
@@ -2611,6 +2766,206 @@ def _fx_btn_recolor(item: Tuple[Any, Any], color) -> None:
     lum = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2]
     bui.textwidget(edit=txt, color=(1, 1, 1) if lum < 0.62
                    else (0.08, 0.08, 0.1))
+
+
+class _ChatSearchWindow(_Overlay):
+    """Search the game's current chat buffer and explicitly saved messages."""
+
+    def __init__(self, party: Any) -> None:
+        self._party_ref = weakref.ref(party)
+        w, h = 560.0, 500.0
+        super().__init__(w, h, [
+            (12, h - 58, w - 24, 46, 12, 'head'),
+            (16, h - 205, w - 32, 145, 12, 'field'),
+            (16, 14, w - 32, 270, 12, 'card'),
+        ])
+        self.text('text', position=(w / 2, h - 35), size=(0, 0),
+                  scale=0.95, text=_T('chat_search_title'),
+                  h_align='center', v_align='center')
+        self.button(position=(18, h - 54), size=(34, 34),
+                    label=_special_char(bui.SpecialChar.CLOSE),
+                    on_activate_call=self.close)
+        self.text('light', position=(w / 2, h - 79),
+                  size=(w - 56, 32), scale=0.48,
+                  text=_T('chat_search_hint'), maxwidth=w - 68,
+                  h_align='center', v_align='center')
+        self.text('light', position=(30, h - 103), size=(0, 16),
+                  scale=0.5, text=_T('chat_search_text'),
+                  h_align='left', v_align='center')
+        self._query = bui.textwidget(
+            parent=self._root, position=(30, h - 143),
+            size=(w - 60, 30), editable=True, text='', max_chars=120,
+            description=_T('chat_search_text'), autoselect=True,
+            h_align='left', v_align='center', shadow=0.3, flatness=1.0,
+            color=(1.0, 1.0, 1.0))
+        self.text('light', position=(30, h - 158), size=(0, 16),
+                  scale=0.5, text=_T('chat_search_player'),
+                  h_align='left', v_align='center')
+        self._player = bui.textwidget(
+            parent=self._root, position=(30, h - 198),
+            size=(w - 60, 30), editable=True, text='', max_chars=80,
+            description=_T('chat_search_player'), autoselect=True,
+            h_align='left', v_align='center', shadow=0.3, flatness=1.0,
+            color=(1.0, 1.0, 1.0))
+        try:
+            bui.textwidget(edit=self._query, on_submit_call=self._search)
+            bui.textwidget(edit=self._player, on_submit_call=self._search)
+        except TypeError:
+            bui.textwidget(edit=self._query,
+                           on_return_press_call=self._search)
+            bui.textwidget(edit=self._player,
+                           on_return_press_call=self._search)
+        self.button(position=(22, 240), size=(142, 38),
+                    label=_T('chat_search_go'),
+                    on_activate_call=self._search)
+        self.button(position=(178, 240), size=(122, 38),
+                    label=_T('chat_search_clear'),
+                    on_activate_call=self._clear)
+        self.button(position=(314, 240), size=(224, 38),
+                    label=_T('chat_search_mutes'),
+                    on_activate_call=self._open_mutes,
+                    _button_style='neutral')
+        self._count = self.text(
+            'light', position=(w / 2, 222), size=(w - 60, 18),
+            scale=0.48, text='', h_align='center', v_align='center')
+        self._scroll = bui.scrollwidget(
+            parent=self._root, position=(22, 18), size=(w - 44, 190),
+            border_opacity=0.0, color=self._pal['accent'])
+        self._col = bui.columnwidget(
+            parent=self._scroll, border=0, margin=0)
+        self._result_rows: List[bui.Widget] = []
+        bui.containerwidget(edit=self._root, on_cancel_call=self.close,
+                            selected_child=self._query)
+        self._search()
+
+    def _clear_results(self) -> None:
+        while self._result_rows:
+            self._result_rows.pop().delete()
+
+    def _search(self) -> None:
+        try:
+            recent = list(bs.get_chat_messages() or [])
+            saved_value = babase.app.config.get(_CFG_SAVED_MSGS, [])
+            saved = saved_value if isinstance(saved_value, list) else []
+            matches = _search_chat_entries(
+                recent, saved,
+                bui.textwidget(query=self._query) or '',
+                bui.textwidget(query=self._player) or '')
+        except Exception:
+            _print_exception('EPW chat search failed')
+            self._clear_results()
+            bui.textwidget(edit=self._count, text=_T('chat_search_failed'))
+            return
+
+        party = self._party_ref()
+        if party is not None:
+            matches = [
+                item for item in matches
+                if not (party._is_locally_muted_message(item[1])
+                        if item[0] == 'recent'
+                        else party._is_locally_muted_sender(item[2]))
+            ]
+        self._clear_results()
+        shown = matches[:100]
+        bui.textwidget(
+            edit=self._count,
+            text=_T('chat_search_results', n=len(matches)))
+        if not shown:
+            row = bui.textwidget(
+                parent=self._col, h_align='center', v_align='center',
+                scale=0.55, size=(480, 38), text=_T('chat_search_none'),
+                color=(0.7, 0.75, 0.82))
+            self._result_rows.append(row)
+            return
+        for source, message, _sender in shown:
+            label = (_T('chat_search_recent') if source == 'recent'
+                     else _T('chat_search_saved'))
+            row = bui.textwidget(
+                parent=self._col, h_align='left', v_align='center',
+                scale=0.52, size=(480, 34),
+                text=f'[{label}] {message}', selectable=True,
+                maxwidth=480 / 0.52, shadow=0.2, flatness=1.0,
+                color=(0.88, 0.92, 1.0))
+            self._result_rows.append(row)
+
+    def _clear(self) -> None:
+        bui.textwidget(edit=self._query, text='')
+        bui.textwidget(edit=self._player, text='')
+        self._search()
+
+    def _open_mutes(self) -> None:
+        party = self._party_ref()
+        _MutedPlayersWindow(party)
+
+
+class _MutedPlayersWindow(_Overlay):
+    """Manage local chat filters by player account ID."""
+
+    def __init__(self, party: Any = None) -> None:
+        self._party_ref = weakref.ref(party) if party is not None else None
+        self._row_widgets: List[bui.Widget] = []
+        w, h = 460.0, 400.0
+        super().__init__(w, h, [
+            (12, h - 58, w - 24, 46, 12, 'head'),
+            (14, 14, w - 28, h - 84, 12, 'card'),
+        ])
+        self.text('text', position=(w / 2, h - 35), size=(0, 0),
+                  scale=0.95, text=_T('muted_title'),
+                  h_align='center', v_align='center')
+        close = self.button(
+            position=(18, h - 54), size=(34, 34),
+            label=_special_char(bui.SpecialChar.CLOSE),
+            on_activate_call=self.close)
+        self._scroll = bui.scrollwidget(
+            parent=self._root, position=(22, 22), size=(w - 44, h - 98),
+            border_opacity=0.0, color=self._pal['accent'])
+        self._col = bui.columnwidget(
+            parent=self._scroll, border=0, margin=0)
+        bui.containerwidget(edit=self._root, on_cancel_call=self.close,
+                            selected_child=close)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        while self._row_widgets:
+            self._row_widgets.pop().delete()
+        records = _local_muted_players()
+        if not records:
+            row = bui.textwidget(
+                parent=self._col, h_align='center', v_align='center',
+                scale=0.55, size=(400, 40), text=_T('muted_none'),
+                color=(0.7, 0.75, 0.82))
+            self._row_widgets.append(row)
+            return
+        for record in records:
+            account, name = record['account'], record['name']
+            row = bui.containerwidget(parent=self._col, size=(410, 42),
+                                      background=False)
+            self._row_widgets.append(row)
+            bui.textwidget(
+                parent=row, position=(8, 8), size=(228, 28),
+                h_align='left', v_align='center', scale=0.58,
+                text=name or account, maxwidth=220 / 0.58,
+                color=(0.88, 0.92, 1.0))
+            _fx_button(
+                row, 240, 5, 162, 32,
+                _T('muted_unmute', n=name or account),
+                self._pal['accent'],
+                bui.CallStrict(self._unmute, account, name), scale=0.6)
+
+    def _unmute(self, account: str, name: str) -> None:
+        try:
+            _set_local_player_muted(account, name, False)
+            party = self._party_ref() if self._party_ref is not None else None
+            if party is not None:
+                party._reload_chat_messages()
+        except Exception:
+            _print_exception('EPW local mute update failed')
+            bui.screenmessage(_T('muted_failed'),
+                              color=(1.0, 0.45, 0.35))
+            return
+        bui.screenmessage(_T('muted_removed', n=name or account),
+                          color=(0.6, 1.0, 0.7))
+        self._refresh()
 
 
 class _OptionsMenu(_Overlay):
@@ -4134,8 +4489,7 @@ class BetterPartyWindow(bui.Window):
             self._build()
             # Load existing chat history once on open (avoid duplicates from on_chat_message)
             if not babase.app.config.resolve('Chat Muted'):
-                for _m in bs.get_chat_messages():
-                    self._add_msg(_m)
+                self._reload_chat_messages()
         except Exception:
             try:
                 bui.containerwidget(edit=self._root_widget, transition='out_scale')
@@ -4421,6 +4775,8 @@ class BetterPartyWindow(bui.Window):
     def on_chat_message(self, msg: str) -> None:
         if babase.app.config.resolve('Chat Muted'):
             return
+        if self._is_locally_muted_message(msg):
+            return
         self._add_msg(msg)
         try:
             self._fx.pulse(self._geo['chat_x'] + self._geo['chat_w'] / 2,
@@ -4445,6 +4801,32 @@ class BetterPartyWindow(bui.Window):
         if me and me in msg.split(':', 1)[-1].lower():
             return (1.0, 0.86, 0.35)
         return (0.94, 0.96, 1.0)
+
+    def _is_locally_muted_sender(self, sender: str) -> bool:
+        sender_key = sender.strip().casefold()
+        if not sender_key:
+            return False
+        account = ''
+        for entry in self._roster or []:
+            if not isinstance(entry, dict):
+                continue
+            account_id = str(entry.get('display_string') or '')
+            aliases = {self._roster_name(entry).strip().casefold(),
+                       account_id.strip().casefold()}
+            for player in entry.get('players') or []:
+                if isinstance(player, dict):
+                    aliases.update(
+                        str(player.get(key) or '').strip().casefold()
+                        for key in ('name', 'name_full'))
+            if sender_key in aliases:
+                account = account_id
+                break
+        return _is_local_mute_match(
+            sender, account, _local_muted_players())
+
+    def _is_locally_muted_message(self, message: str) -> bool:
+        return self._is_locally_muted_sender(
+            _chat_message_sender(message))
 
     def _add_msg(self, msg: str) -> None:
         txt = bui.textwidget(
@@ -4734,6 +5116,14 @@ class BetterPartyWindow(bui.Window):
         while self._chat_rows:
             self._chat_rows.pop().delete()
 
+    def _reload_chat_messages(self) -> None:
+        self._clear_chat()
+        if babase.app.config.resolve('Chat Muted'):
+            return
+        for message in bs.get_chat_messages():
+            if not self._is_locally_muted_message(message):
+                self._add_msg(message)
+
     def _clear_highlight(self) -> None:
         if self._hl is not None:
             row, msg = self._hl
@@ -4973,6 +5363,11 @@ class BetterPartyWindow(bui.Window):
             disp.append(_T('mb_chatcmd', c=cmd))
         choices.append('copy')
         disp.append(_T('mb_copyname'))
+        if self._popup_acc:
+            muted = any(item['account'] == self._popup_acc
+                        for item in _local_muted_players())
+            choices.append('local_unmute' if muted else 'local_mute')
+            disp.append(_T('mb_unmute_local' if muted else 'mb_mute_local'))
         # Nickname controls.
         try:
             existing = _fr_get_nick(self._popup_acc) if self._popup_acc else ''
@@ -5006,6 +5401,25 @@ class BetterPartyWindow(bui.Window):
             bui.clipboard_set_text(self._popup_name)
             bui.screenmessage(babase.Lstr(resource='copyConfirmText'),
                               color=(0, 1, 0))
+        elif choice in ('local_mute', 'local_unmute'):
+            account = getattr(self, '_popup_acc', '')
+            if not account:
+                bui.screenmessage(_T('muted_no_account'),
+                                  color=(1.0, 0.6, 0.4))
+                return
+            muted = choice == 'local_mute'
+            try:
+                _set_local_player_muted(account, self._popup_name, muted)
+                self._reload_chat_messages()
+            except Exception:
+                _print_exception('EPW local mute update failed')
+                bui.screenmessage(_T('muted_failed'),
+                                  color=(1.0, 0.45, 0.35))
+                return
+            bui.screenmessage(
+                _T('muted_added' if muted else 'muted_removed',
+                   n=self._popup_name or account),
+                color=(0.6, 1.0, 0.7))
         elif choice in ('add_nick', 'nick_change', 'nick_remove'):
             acc = getattr(self, '_popup_acc', '')
             if not acc:
@@ -5286,9 +5700,7 @@ class BetterPartyWindow(bui.Window):
                 self._was_muted = muted
                 if not muted:
                     # Reload chat history after unmute (clear first to avoid dups)
-                    self._clear_chat()
-                    for _m in bs.get_chat_messages():
-                        self._add_msg(_m)
+                    self._reload_chat_messages()
             bui.textwidget(edit=self._muted_text,
                            color=(1, 1, 1, 0.35 if muted else 0.0))
             if muted:

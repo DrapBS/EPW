@@ -53,6 +53,7 @@ class EPWRegressionTests(unittest.TestCase):
             '_SETTINGS_BACKUP_VERSION': 1,
             '_MAX_SETTINGS_BACKUP_CHARS': 65536,
             '_MAX_SAVED_MSGS': 50,
+            '_MAX_MUTED_PLAYERS': 200,
             '_CFG_THEME': 'BetterParty_Theme',
             '_CFG_FX': 'BetterParty_FX',
             '_CFG_SPEED': 'BetterParty_Speed',
@@ -60,6 +61,7 @@ class EPWRegressionTests(unittest.TestCase):
             '_CFG_HUB_SORT': 'BetterParty_HubSort',
             '_CFG_AUTO': 'BetterParty_Auto',
             '_CFG_SAVED_MSGS': 'BetterParty_SavedMsgs',
+            '_CFG_MUTED_PLAYERS': 'BetterParty_MutedPlayers',
             '_CFG_TRANS_LANG': 'BetterParty_TransLang',
             '_CFG_LANG': 'BetterParty_Lang',
             '_CFG_TEXTURE': 'BetterParty_Texture',
@@ -77,7 +79,8 @@ class EPWRegressionTests(unittest.TestCase):
                 'BetterParty_Theme', 'BetterParty_FX',
                 'BetterParty_Speed', 'BetterParty_HubTab',
                 'BetterParty_HubSort', 'BetterParty_Auto',
-                'BetterParty_SavedMsgs', 'BetterParty_TransLang',
+                'BetterParty_SavedMsgs', 'BetterParty_MutedPlayers',
+                'BetterParty_TransLang',
                 'BetterParty_Lang', 'BetterParty_Texture',
                 'BetterParty_TextureName', 'BetterParty_Reconnect',
                 'BetterParty_Alerts', 'BetterParty_Quick', 'BetterParty_Cmds',
@@ -174,6 +177,8 @@ class EPWRegressionTests(unittest.TestCase):
         config = _FakeConfig()
         config['BetterParty_Theme'] = 'Aurora'
         config['BetterParty_SavedMsgs'] = ['Keep this private']
+        config['BetterParty_MutedPlayers'] = [
+            {'account': 'account-123', 'name': 'Alice'}]
         config['BetterParty_FriendsAuth2'] = 'do-not-export'
         config['Saved Servers'] = {
             'old.example@4321': {
@@ -188,6 +193,9 @@ class EPWRegressionTests(unittest.TestCase):
         payload = namespace['_settings_backup_json']()
         data = json.loads(payload)
         self.assertNotIn('BetterParty_FriendsAuth2', data['settings'])
+        self.assertEqual(
+            data['settings']['BetterParty_MutedPlayers'],
+            [{'account': 'account-123', 'name': 'Alice'}])
         self.assertEqual(
             data['favorites'],
             [
@@ -206,6 +214,9 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(saved['new.example@5432']['name'], 'New EPW fav')
         self.assertEqual(config['BetterParty_FriendsAuth2'], 'do-not-export')
         self.assertEqual(config.commit_count, 1)
+        self.assertEqual(
+            config['BetterParty_MutedPlayers'],
+            [{'account': 'account-123', 'name': 'Alice'}])
 
     def test_backup_rejects_unknown_settings_and_invalid_types(self):
         config = _FakeConfig()
@@ -228,6 +239,60 @@ class EPWRegressionTests(unittest.TestCase):
         invalid['settings'] = {'BetterParty_Auto': 'yes'}
         with self.assertRaises(ValueError):
             parse_backup(json.dumps(invalid))
+
+        invalid_mutes = dict(payload)
+        invalid_mutes['settings'] = {
+            'BetterParty_MutedPlayers': [
+                {'account': '', 'name': 'Alice'}]}
+        with self.assertRaises(ValueError):
+            parse_backup(json.dumps(invalid_mutes))
+
+    def test_chat_search_filters_by_message_and_player(self):
+        namespace = {}
+        _load_nodes(namespace, {
+            '_chat_message_sender', '_saved_message_sender',
+            '_search_chat_entries', '_is_local_mute_match'})
+
+        matches = namespace['_search_chat_entries'](
+            ['Bob: hello from recent', 'Alice: hello too'],
+            ['Bob • hello saved at 2025/01/01:12:00'],
+            ' HELLO ', 'bOb')
+
+        self.assertEqual(
+            matches,
+            [
+                ('recent', 'Bob: hello from recent', 'Bob'),
+                ('saved', 'Bob • hello saved at 2025/01/01:12:00', 'Bob'),
+            ])
+        is_muted = namespace['_is_local_mute_match']
+        records = [
+            {'account': 'account-123', 'name': 'Alice'},
+            {'account': 'account-456', 'name': 'Bob'},
+        ]
+        self.assertTrue(is_muted('Alice', 'account-123', records))
+        self.assertFalse(is_muted('Alice', 'account-789', records))
+        self.assertTrue(is_muted('Bob', '', records))
+
+    def test_local_mutes_persist_and_update_by_account_id(self):
+        config = _FakeConfig()
+        namespace = {
+            'babase': types.SimpleNamespace(
+                app=types.SimpleNamespace(config=config)),
+            '_CFG_MUTED_PLAYERS': 'BetterParty_MutedPlayers',
+            '_MAX_MUTED_PLAYERS': 200,
+        }
+        _load_nodes(namespace, {
+            '_local_muted_players', '_set_local_player_muted'})
+        set_muted = namespace['_set_local_player_muted']
+
+        set_muted('account-123', 'Alice', True)
+        set_muted('account-123', 'Alice updated', True)
+        self.assertEqual(
+            config['BetterParty_MutedPlayers'],
+            [{'account': 'account-123', 'name': 'Alice updated'}])
+        set_muted('account-123', 'Alice updated', False)
+        self.assertEqual(config['BetterParty_MutedPlayers'], [])
+        self.assertEqual(config.commit_count, 3)
 
 
 if __name__ == '__main__':

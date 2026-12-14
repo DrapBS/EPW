@@ -55,8 +55,9 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 - **Theme system:** selectable themes, random theme, automatic theme, and custom colors.
 - **Effect controls:** Off, Low, and High effect levels, with adjustable animation speed.
 - **Chat utilities:** reply, translate, save, copy, chat history, quick replies, and command shortcuts.
+- **Chat search and filters:** search recent game-held chat and saved messages by text or player; locally mute and manage individual players.
 - **Saved messages:** keep up to 50 saved chat messages.
-- **Settings backup:** export and restore EPW preferences, custom colors, saved messages, and EPW server favorites.
+- **Settings backup:** export and restore EPW preferences, custom colors, saved messages, muted-player IDs, and EPW server favorites.
 - **Player tools:** player actions, nickname management, and convenient command shortcuts.
 - **Server Hub:** server history and favorites, search, sorting, ping refresh, and server entry management.
 - **Profile and friends integration:** profile access, friends interface, and inbox-related features.
@@ -90,7 +91,9 @@ You can also use custom colors, random theme selection, and automatic theme swit
 
 - Open the BombSquad party window to use the redesigned interface.
 - Open the style/theme controls to select a theme or customize colors.
-- Open Options → Settings backup to copy or restore EPW settings. Backups include saved messages and favorite server addresses; keep them private.
+- Open Options → Settings backup to copy or restore EPW settings. Backups include saved messages, favorite server addresses, and muted-player IDs; keep them private.
+- Open Options → Search chat to search the current game chat buffer and saved messages. EPW does not create or retain a separate transcript.
+- Use a player's context menu to mute them locally; manage or unmute players from Options → Muted players. This only filters chat on your device.
 - Use the chat controls for saved messages, replies, translation, and quick actions.
 - Open the relevant player or server controls to access their available tools.
 
