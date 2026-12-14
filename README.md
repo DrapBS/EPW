@@ -100,6 +100,10 @@ You can also use custom colors, random theme selection, and automatic theme swit
 
 Compatibility may vary between game builds. If a feature behaves differently on your build, report the exact BombSquad version and include the relevant log.
 
+## Discord release notifications
+
+To enable release announcements, add a repository Actions secret named `DISCORD_WEBHOOK_URL`. The webhook value stays in GitHub Actions and is never included in the plugin or release files. Notifications are skipped when the secret is not configured.
+
 ## Troubleshooting
 
 - Confirm that `Enhanced_PartyWindow.py` is inside the correct `mods` directory.

@@ -38,3 +38,20 @@ jobs:
             Enhanced_PartyWindow.py \
             --title "Enhanced Party Window ${{ steps.version.outputs.version }}" \
             --notes "Auto-release from main branch."
+
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "::notice::Discord notification skipped; configure the DISCORD_WEBHOOK_URL repository secret."
+            exit 0
+          fi
+          jq -n --arg content "Enhanced Party Window ${VERSION} released: ${RELEASE_URL}" \
+            '{content: $content}' \
+            | curl --fail --silent --show-error --output /dev/null \
+                --connect-timeout 10 --max-time 20 \
+                -H 'Content-Type: application/json' \
+                --data-binary @- "$DISCORD_WEBHOOK_URL"
