@@ -372,6 +372,20 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertGreater(key('v3.10'), key('v3.9'))
         self.assertEqual(key('v3.17'), (3, 17))
 
+    def test_updater_uses_latest_release_asset(self):
+        assignment = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name)
+                and target.id == '_FR_UPDATE_REPO'
+                for target in node.targets))
+
+        self.assertEqual(
+            ''.join(ast.literal_eval(assignment.value)),
+            'https://github.com/DrapBS/EPW/releases/latest/download/'
+            'Enhanced_PartyWindow.py')
+
     def test_update_polling_rearms_once_after_hot_reload(self):
         timers = []
         namespace = {
