@@ -1,6 +1,7 @@
 import ast
 import json
 import pathlib
+import threading
 import time
 import types
 import unittest
@@ -354,6 +355,29 @@ class EPWRegressionTests(unittest.TestCase):
         key = namespace['_epw_version_key']
         self.assertGreater(key('v3.10'), key('v3.9'))
         self.assertEqual(key('v3.17'), (3, 17))
+
+    def test_update_polling_rearms_once_after_hot_reload(self):
+        timers = []
+        namespace = {
+            '_EPW_UPDATE_TIMER': None,
+            '_EPW_UPDATE_POLL_SECONDS': 60.0,
+            '_EPW_UPDATE_STATE': {
+                'lock': threading.Lock(), 'busy': False},
+            '_FR_UPDATE_REPO': '',
+            'babase': types.SimpleNamespace(
+                AppTimer=lambda delay, callback: (
+                    timers.append((delay, callback)) or object())),
+        }
+        _load_nodes(namespace, {'_fr_update_tick', '_fr_check_update'})
+
+        namespace['_fr_check_update']()
+        namespace['_fr_check_update']()
+        self.assertEqual(len(timers), 1)
+        self.assertEqual(timers[0][0], 60.0)
+
+        timers[0][1]()
+        self.assertEqual(len(timers), 2)
+        self.assertIsNotNone(namespace['_EPW_UPDATE_TIMER'])
 
 
 if __name__ == '__main__':

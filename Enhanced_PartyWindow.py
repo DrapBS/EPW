@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.18 > 3.19 (keep Friends add buttons inside the roster column)
-__version__ = 'v3.19'
+# Updated: 3.19 > 3.20 (resume updater after an in-game hot reload)
+__version__ = 'v3.20'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6054,15 +6054,22 @@ def _epw_version_key(value: str) -> Tuple[int, ...]:
     return tuple(int(item) for item in numbers) if numbers else (0,)
 
 
+def _fr_update_tick() -> None:
+    global _EPW_UPDATE_TIMER
+    _EPW_UPDATE_TIMER = None
+    _fr_check_update()
+
+
 def _fr_check_update() -> None:
     """Check at launch and every minute; atomically apply and live-reload updates."""
     global _EPW_UPDATE_TIMER
     state = _EPW_UPDATE_STATE
-    try:
-        _EPW_UPDATE_TIMER = babase.AppTimer(
-            _EPW_UPDATE_POLL_SECONDS, _fr_check_update)
-    except Exception as exc:
-        print('[EPW Updater] Could not schedule next check: ' + str(exc))
+    if _EPW_UPDATE_TIMER is None:
+        try:
+            _EPW_UPDATE_TIMER = babase.AppTimer(
+                _EPW_UPDATE_POLL_SECONDS, _fr_update_tick)
+        except Exception as exc:
+            print('[EPW Updater] Could not schedule next check: ' + str(exc))
 
     if not _FR_UPDATE_REPO:
         return
@@ -6099,7 +6106,7 @@ def _fr_check_update() -> None:
 
             request = _urlrequest.Request(
                 _FR_UPDATE_REPO,
-                headers={'User-Agent': 'EPW-Updater/3.19',
+                headers={'User-Agent': 'EPW-Updater/3.20',
                          'Cache-Control': 'no-cache'})
             with _urlrequest.urlopen(request, timeout=12) as response:
                 status = getattr(response, 'status', 200)
@@ -6688,3 +6695,10 @@ class BetterPartyPlugin(babase.Plugin):
         _migrate_history()
         _install_party_window_override()
         _install_hooks()
+
+
+# A module hot-reload does not rerun Plugin.on_app_running().
+try:
+    babase.pushcall(_fr_check_update, from_other_thread=False)
+except Exception:
+    _print_exception('BetterParty: could not schedule updater after module load')
