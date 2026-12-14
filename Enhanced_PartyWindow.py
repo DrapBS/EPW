@@ -145,13 +145,13 @@ _CFG_TRANS_TGT_Y = 'BetterParty_TransTgtY'   # target for your field
 def _translate_async(text: str, target_lang: str,
                      callback: Any,
                      source_lang: str = 'auto') -> None:
-    """Translate text. Tries 3 methods in order until one succeeds.
+    """Translate text using MyMemory, then Google Translate as a fallback.
     target_lang: lang code e.g. 'en', 'ar'. '' → 'en'.
     source_lang: lang code or 'auto'.
     callback(translated: str | None, err: str | None)
     """
     def _work() -> None:
-        import urllib.request, urllib.parse, ssl, json as _json
+        import urllib.request, urllib.parse, json as _json
         tgt = target_lang if target_lang else 'en'
         src = source_lang if source_lang else 'auto'
         last_err = 'net'
@@ -164,18 +164,9 @@ def _translate_async(text: str, target_lang: str,
                 pass
 
         def _fetch(url, headers, timeout=10):
-            """Fetch URL, trying verified then unverified SSL."""
+            """Fetch over HTTPS with the platform's normal certificate checks."""
             req = urllib.request.Request(url, headers=headers)
-            # 1) normal verified
-            try:
-                return urllib.request.urlopen(req, timeout=timeout)
-            except Exception:
-                pass
-            # 2) unverified SSL (Android proxy replaces certs)
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+            return urllib.request.urlopen(req, timeout=timeout)
 
         # ── Method 1: MyMemory HTTPS ────────────────────────────────────────
         try:
@@ -195,27 +186,7 @@ def _translate_async(text: str, target_lang: str,
         except Exception as e1:
             last_err = 'net'
 
-        # ── Method 2: MyMemory HTTP (no SSL issues) ─────────────────────────
-        try:
-            lang_pair = f'{src}|{tgt}' if src != 'auto' else f'en|{tgt}'
-            q = urllib.parse.quote(text[:500])
-            url = (f'http://api.mymemory.translated.net/get'
-                   f'?q={q}&langpair={lang_pair}')
-            req = urllib.request.Request(
-                url, headers={'User-Agent': 'Mozilla/5.0',
-                              'Accept': 'application/json'})
-            with urllib.request.urlopen(req, timeout=10) as r:
-                data = _json.loads(r.read().decode('utf-8', errors='replace'))
-            status = data.get('responseStatus', 0)
-            txt = (data.get('responseData') or {}).get('translatedText', '')
-            if status == 200 and txt and 'INVALID' not in txt.upper():
-                _do_callback(txt.strip(), None)
-                return
-            last_err = 'parse'
-        except Exception:
-            pass
-
-        # ── Method 3: Google Translate mobile page ──────────────────────────
+        # ── Method 2: Google Translate mobile page ──────────────────────────
         try:
             q = urllib.parse.quote(text)
             url = f'https://translate.google.com/m?tl={tgt}&sl={src}&q={q}'
@@ -1914,7 +1885,7 @@ class _Live:
 
 _L = _Live()
 _tracker_timer: Any = None
-_orig_disconnect: Any = None
+_orig_disconnect: Any = globals().get('_orig_disconnect')
 
 
 def _tracker_tick() -> None:
@@ -2008,11 +1979,13 @@ def _install_hooks() -> None:
     global _orig_disconnect, _tracker_timer
     if _orig_disconnect is None:
         _orig_disconnect = bs.disconnect_from_host
+        orig_disconnect = _orig_disconnect
 
         def _wrapped(*args, **kwargs):
             _L.user_left = True
             _L.reconnect_at = None
-            return _orig_disconnect(*args, **kwargs)
+            return orig_disconnect(*args, **kwargs)
+
         bs.disconnect_from_host = _wrapped
         threading.Thread(target=_ping_monitor, daemon=True).start()
     _tracker_timer = babase.AppTimer(1.0, _tracker_tick, repeat=True)
@@ -5770,26 +5743,9 @@ class BetterPartyPlugin(babase.Plugin):
         except Exception:
             pass
         try:
-            # Patch pushcall so the encrypted updater's background-thread
-            # calls are automatically forwarded to the logic thread even if
-            # from_other_thread is not set — avoids the RuntimeError crash.
-            _orig_pushcall = babase.pushcall
-            def _safe_pushcall(fn, from_other_thread: bool = False):
-                try:
-                    _orig_pushcall(fn, from_other_thread=True)
-                except Exception:
-                    pass
-            babase.pushcall = _safe_pushcall
-            try:
-                _fr_check_update()
-            finally:
-                # Restore original after a short delay so the update thread
-                # still gets the patched version while it's running.
-                def _restore():
-                    babase.pushcall = _orig_pushcall
-                babase.AppTimer(10.0, _restore)
+            _fr_check_update()
         except Exception:
-            pass
+            _print_exception('BetterParty: update check failed')
 
     def on_app_shutdown(self) -> None:
         _fr_stop()
