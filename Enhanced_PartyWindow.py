@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.23 > 3.24 (verify live updater polling)
-__version__ = 'v3.24'
+# Updated: 3.24 > 3.25 (fast cache-busted updater checks)
+__version__ = 'v3.25'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6029,7 +6029,7 @@ def _fr_set_notice(party: Any, text: str) -> None:
         color=(1, 1, 1, 0.5 if text else 0.0))
 
 
-_EPW_UPDATE_POLL_SECONDS = 60.0
+_EPW_UPDATE_POLL_SECONDS = 10.0
 _EPW_UPDATE_STATE = globals().get('_EPW_UPDATE_STATE')
 if (not isinstance(_EPW_UPDATE_STATE, dict)
         or not callable(getattr(_EPW_UPDATE_STATE.get('lock'), 'acquire', None))):
@@ -6050,7 +6050,7 @@ def _fr_update_tick() -> None:
 
 
 def _fr_check_update() -> None:
-    """Check at launch and every minute; atomically apply and live-reload updates."""
+    """Check at launch and every ten seconds; live-reload newer versions."""
     global _EPW_UPDATE_TIMER
     state = _EPW_UPDATE_STATE
     if _EPW_UPDATE_TIMER is None:
@@ -6077,6 +6077,7 @@ def _fr_check_update() -> None:
         import re as _re
         import sys as _sys
         import tempfile as _tempfile
+        import time as _time
         import urllib.request as _urlrequest
 
         update_queued = False
@@ -6093,11 +6094,43 @@ def _fr_check_update() -> None:
                 raise RuntimeError('Cannot resolve the installed plugin file')
             install_path = _os.path.abspath(install_path)
 
-            request = _urlrequest.Request(
-                _FR_UPDATE_REPO,
-                headers={'User-Agent': 'EPW-Updater/3.24',
+            separator = '&' if '?' in _FR_UPDATE_REPO else '?'
+            check_url = (_FR_UPDATE_REPO + separator + 'epw_check='
+                         + str(_time.time_ns()))
+            check_request = _urlrequest.Request(
+                check_url,
+                headers={'User-Agent': 'EPW-Updater/3.25',
+                         'Cache-Control': 'no-cache',
+                         'Range': 'bytes=0-8191'})
+            with _urlrequest.urlopen(check_request, timeout=12) as response:
+                status = getattr(response, 'status', 200)
+                if status not in (200, 206):
+                    raise RuntimeError(
+                        'GitHub returned HTTP ' + str(status))
+                version_payload = response.read(8192)
+            if not version_payload:
+                raise RuntimeError('Version check returned an empty response')
+            version_src = version_payload.decode('utf-8', 'ignore')
+            match = _re.search(
+                r"^__version__\s*=\s*['\"]([^'\"]+)['\"]",
+                version_src, _re.MULTILINE)
+            if match is None:
+                raise RuntimeError('Version check could not find __version__')
+            new_version = match.group(1).strip()
+            current_version = str(globals().get('__version__', '0')).strip()
+            print('[EPW Updater] Remote version: ' + new_version
+                  + '; installed version: ' + current_version)
+            if (_epw_version_key(new_version)
+                    <= _epw_version_key(current_version)):
+                return
+
+            download_url = (_FR_UPDATE_REPO + separator + 'epw_download='
+                            + str(_time.time_ns()))
+            download_request = _urlrequest.Request(
+                download_url,
+                headers={'User-Agent': 'EPW-Updater/3.25',
                          'Cache-Control': 'no-cache'})
-            with _urlrequest.urlopen(request, timeout=12) as response:
+            with _urlrequest.urlopen(download_request, timeout=12) as response:
                 status = getattr(response, 'status', 200)
                 if status != 200:
                     raise RuntimeError(
@@ -6106,18 +6139,15 @@ def _fr_check_update() -> None:
             if not payload or len(payload) > 2 * 1024 * 1024:
                 raise RuntimeError('Downloaded file is empty or too large')
             new_src = payload.decode('utf-8')
-            match = _re.search(
+            download_match = _re.search(
                 r"^__version__\s*=\s*['\"]([^'\"]+)['\"]",
                 new_src, _re.MULTILINE)
-            if match is None:
+            if download_match is None:
                 raise RuntimeError('Downloaded script has no __version__')
-            new_version = match.group(1).strip()
-            current_version = str(globals().get('__version__', '0')).strip()
-            print('[EPW Updater] Remote version: ' + new_version
-                  + '; installed version: ' + current_version)
-            if (_epw_version_key(new_version)
-                    <= _epw_version_key(current_version)):
-                return
+            downloaded_version = download_match.group(1).strip()
+            if downloaded_version != new_version:
+                raise RuntimeError(
+                    'Downloaded version changed during update check')
 
             compile(new_src, install_path, 'exec')
             folder = _os.path.dirname(install_path)

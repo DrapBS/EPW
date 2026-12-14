@@ -8,7 +8,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-<img src="https://img.shields.io/badge/VERSION-v3.24-00c8e8?style=for-the-badge" alt="Version 3.24">
+<img src="https://img.shields.io/badge/VERSION-v3.25-00c8e8?style=for-the-badge" alt="Version 3.25">
 <img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
 <img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
 <img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
@@ -62,7 +62,7 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 - **Server Hub:** server history and favorites, search, sorting, ping refresh, and server entry management.
 - **Profile and friends integration:** profile access, friends interface, and inbox-related features.
 - **Notifications:** update notices, mention alerts, and configurable auto-greet behavior.
-- **Automatic updates:** checks GitHub at startup and every minute while BombSquad is open, then validates, installs, and hot-reloads newer versions without requiring players to leave the game.
+- **Automatic updates:** checks GitHub at startup and every 10 seconds while BombSquad is open, using a cache-busted 8 KB version check; downloads, validates, installs, and hot-reloads the full script only when a newer version is available.
 
 *Some features depend on the BombSquad version, server state, and available game APIs.*
 *Automatic updates require EPW to be installed, BombSquad to be running, and an internet connection; offline clients check again when they return online.*

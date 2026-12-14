@@ -387,10 +387,20 @@ class EPWRegressionTests(unittest.TestCase):
             'Enhanced_PartyWindow.py')
 
     def test_update_polling_rearms_once_after_hot_reload(self):
+        poll_assignment = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name)
+                and target.id == '_EPW_UPDATE_POLL_SECONDS'
+                for target in node.targets))
+        poll_interval = ast.literal_eval(poll_assignment.value)
+        self.assertEqual(poll_interval, 10.0)
+
         timers = []
         namespace = {
             '_EPW_UPDATE_TIMER': None,
-            '_EPW_UPDATE_POLL_SECONDS': 60.0,
+            '_EPW_UPDATE_POLL_SECONDS': poll_interval,
             '_EPW_UPDATE_STATE': {
                 'lock': threading.Lock(), 'busy': False},
             '_FR_UPDATE_REPO': '',
@@ -403,7 +413,7 @@ class EPWRegressionTests(unittest.TestCase):
         namespace['_fr_check_update']()
         namespace['_fr_check_update']()
         self.assertEqual(len(timers), 1)
-        self.assertEqual(timers[0][0], 60.0)
+        self.assertEqual(timers[0][0], poll_interval)
 
         timers[0][1]()
         self.assertEqual(len(timers), 2)
