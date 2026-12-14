@@ -8,7 +8,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-<img src="https://img.shields.io/badge/VERSION-v3.15-00c8e8?style=for-the-badge" alt="Version 3.15">
+<img src="https://img.shields.io/badge/VERSION-v3.16-00c8e8?style=for-the-badge" alt="Version 3.16">
 <img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
 <img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
 <img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
@@ -92,7 +92,7 @@ You can also use custom colors, random theme selection, and automatic theme swit
 - Open the BombSquad party window to use the redesigned interface.
 - Open the style/theme controls to select a theme or customize colors.
 - Open Options → Settings backup to copy or restore EPW settings. Backups include saved messages, favorite server addresses, and muted-player IDs; keep them private.
-- Open Options → Search chat to search the current game chat buffer and saved messages. EPW does not create or retain a separate transcript.
+- Open Options → Search chat to search the current game chat buffer and saved messages; use Player filter to choose an account name. EPW does not create or retain a separate transcript.
 - Use a player's context menu to mute them locally; manage or unmute players from Options → Muted players. This only filters chat on your device.
 - Use the chat controls for saved messages, replies, translation, and quick actions.
 - Open the relevant player or server controls to access their available tools.

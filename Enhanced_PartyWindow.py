@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.14 > 3.15 (chat search text alignment)
-__version__ = 'v3.15'
+# Updated: 3.15 > 3.16 (account-name player filter dropdown)
+__version__ = 'v3.16'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -320,6 +320,8 @@ _I18N: Dict[str, Dict[str, str]] = {
     'hd_quick_rm': {'en': 'REMOVE QUICK MESSAGE', 'ar': 'حذف رسالة سريعة', 'es': 'QUITAR MENSAJE RÁPIDO', 'fr': 'SUPPRIMER UN MESSAGE RAPIDE'},
     'hd_cmds_rm': {'en': 'REMOVE CHAT COMMAND', 'ar': 'حذف أمر شات', 'es': 'QUITAR COMANDO', 'fr': 'SUPPRIMER UNE COMMANDE'},
     'hd_msg_menu': {'en': 'MESSAGE OPTIONS', 'ar': 'خيارات الرسالة', 'es': 'OPCIONES DEL MENSAJE', 'fr': 'OPTIONS DU MESSAGE'},
+    'hd_chat_search': {'en': 'CHOOSE PLAYER', 'ar': 'اختر اللاعب',
+                       'es': 'ELIGE JUGADOR', 'fr': 'CHOISIR UN JOUEUR'},
     'hd_trans_lang': {'en': 'TRANSLATION LANGUAGE', 'ar': 'لغة الترجمة', 'es': 'IDIOMA DE TRADUCCIÓN', 'fr': 'LANGUE DE TRADUCTION'},
     'hd_default': {'en': 'OPTIONS', 'ar': 'الخيارات', 'es': 'OPCIONES', 'fr': 'OPTIONS'},
     'menu_title': {'en': 'Options', 'ar': 'الخيارات', 'es': 'Opciones', 'fr': 'Options'},
@@ -355,6 +357,8 @@ _I18N: Dict[str, Dict[str, str]] = {
                          'es': 'Texto del mensaje', 'fr': 'Texte du message'},
     'chat_search_player': {'en': 'Player filter', 'ar': 'تصفية اللاعب',
                            'es': 'Filtrar jugador', 'fr': 'Filtre joueur'},
+    'chat_search_all_players': {'en': 'All players', 'ar': 'كل اللاعبين',
+                                'es': 'Todos los jugadores', 'fr': 'Tous les joueurs'},
     'chat_search_recent': {'en': 'RECENT', 'ar': 'حديث', 'es': 'RECIENTE',
                            'fr': 'RÉCENT'},
     'chat_search_saved': {'en': 'SAVED', 'ar': 'محفوظ', 'es': 'GUARDADO',
@@ -2247,6 +2251,26 @@ def _saved_message_sender(message: str) -> str:
     return message.split(' • ', 1)[0].strip() if ' • ' in message else ''
 
 
+def _chat_player_names(recent: List[str], saved: List[str],
+                       roster_names: Optional[List[str]] = None) -> List[str]:
+    names = {}
+    for messages, sender_for in (
+            (recent, _chat_message_sender),
+            (saved, _saved_message_sender)):
+        if not isinstance(messages, list):
+            continue
+        for raw in reversed(messages):
+            if isinstance(raw, str):
+                name = sender_for(raw).strip()
+                if name:
+                    names.setdefault(name.casefold(), name)
+    for name in roster_names or []:
+        if isinstance(name, str) and name.strip():
+            clean_name = name.strip()
+            names.setdefault(clean_name.casefold(), clean_name)
+    return sorted(names.values(), key=lambda name: name.casefold())
+
+
 def _is_local_mute_match(sender: str, account: str,
                          records: List[Dict[str, str]]) -> bool:
     if account:
@@ -2271,7 +2295,8 @@ def _search_chat_entries(recent: List[str], saved: List[str],
             sender = (_chat_message_sender(raw) if source == 'recent'
                       else _saved_message_sender(raw))
             if (query in raw.casefold()
-                    and player_filter in sender.casefold()):
+                    and (not player_filter
+                         or player_filter == sender.casefold())):
                 matches.append((source, raw, sender))
     return matches
 
@@ -2773,6 +2798,10 @@ class _ChatSearchWindow(_Overlay):
 
     def __init__(self, party: Any) -> None:
         self._party_ref = weakref.ref(party)
+        self._selected_player = ''
+        self._player_popup = None
+        self._player_choice_names: Dict[str, str] = {}
+        self._popup_type = 'chat_search'
         w, h = 560.0, 500.0
         super().__init__(w, h, [
             (12, h - 58, w - 24, 46, 12, 'head'),
@@ -2801,19 +2830,14 @@ class _ChatSearchWindow(_Overlay):
         self.text('light', position=(30, h - 158), size=(0, 16),
                   scale=0.5, text=_T('chat_search_player'),
                   h_align='left', v_align='center')
-        self._player = bui.textwidget(
-            parent=self._root, position=(30, h - 198),
-            size=(w - 60, 30), editable=True, text='', max_chars=80,
-            description=_T('chat_search_player'), autoselect=True,
-            h_align='left', v_align='center', shadow=0.3, flatness=1.0,
-            color=(1.0, 1.0, 1.0))
+        self._player_button = self.button(
+            position=(30, h - 198), size=(w - 60, 30),
+            label=_T('chat_search_all_players'),
+            on_activate_call=self._open_player_filter, text_scale=0.64)
         try:
             bui.textwidget(edit=self._query, on_submit_call=self._search)
-            bui.textwidget(edit=self._player, on_submit_call=self._search)
         except TypeError:
             bui.textwidget(edit=self._query,
-                           on_return_press_call=self._search)
-            bui.textwidget(edit=self._player,
                            on_return_press_call=self._search)
         self.button(position=(22, 240), size=(142, 38),
                     label=_T('chat_search_go'),
@@ -2838,6 +2862,75 @@ class _ChatSearchWindow(_Overlay):
                             selected_child=self._query)
         self._search()
 
+    def _player_button_label(self) -> str:
+        name = self._selected_player or _T('chat_search_all_players')
+        return name if len(name) <= 48 else name[:45] + '...'
+
+    def _open_player_filter(self) -> None:
+        if self._player_popup is not None:
+            return
+        try:
+            recent = list(bs.get_chat_messages() or [])
+            saved_value = babase.app.config.get(_CFG_SAVED_MSGS, [])
+            saved = saved_value if isinstance(saved_value, list) else []
+            roster_names = []
+            party = self._party_ref()
+            if party is not None:
+                for entry in party._roster or []:
+                    if not isinstance(entry, dict):
+                        continue
+                    name = party._roster_name(entry).strip()
+                    if name and name != '???':
+                        roster_names.append(name)
+                    for player in entry.get('players') or []:
+                        if isinstance(player, dict):
+                            roster_names.extend(
+                                str(player.get(key) or '')
+                                for key in ('name_full', 'name'))
+            names = _chat_player_names(recent, saved, roster_names)
+        except Exception:
+            _print_exception('EPW player filter list failed')
+            bui.screenmessage(_T('chat_search_failed'),
+                              color=(1.0, 0.45, 0.35))
+            return
+
+        choices = ['all']
+        display = [_T('chat_search_all_players')]
+        self._player_choice_names = {'all': ''}
+        for index, name in enumerate(names):
+            choice = f'player_{index}'
+            choices.append(choice)
+            display.append(name)
+            self._player_choice_names[choice] = name
+        current = next(
+            (choice for choice, name in self._player_choice_names.items()
+             if name and name.casefold() == self._selected_player.casefold()),
+            'all')
+        self._player_popup = _EPWPopupMenuWindow(
+            position=self._player_button.get_screen_space_center(),
+            scale=_popup_scale(), choices=choices,
+            choices_display=_creat_Lstr_list(display),
+            current_choice=current, delegate=self)
+
+    def popup_menu_closing(self, popup_window) -> None:
+        if popup_window is self._player_popup:
+            self._player_popup = None
+
+    def popup_menu_selected_choice(self, popup_window, choice: str) -> None:
+        del popup_window
+        if choice not in self._player_choice_names:
+            return
+        self._selected_player = self._player_choice_names[choice]
+        _surface_button_edit(
+            self._player_button, label=self._player_button_label())
+        self._search()
+
+    def close(self) -> None:
+        popup = self._player_popup
+        if popup is not None:
+            popup.on_popup_cancel()
+        super().close()
+
     def _clear_results(self) -> None:
         while self._result_rows:
             self._result_rows.pop().delete()
@@ -2850,7 +2943,7 @@ class _ChatSearchWindow(_Overlay):
             matches = _search_chat_entries(
                 recent, saved,
                 bui.textwidget(query=self._query) or '',
-                bui.textwidget(query=self._player) or '')
+                self._selected_player)
         except Exception:
             _print_exception('EPW chat search failed')
             self._clear_results()
@@ -2890,7 +2983,9 @@ class _ChatSearchWindow(_Overlay):
 
     def _clear(self) -> None:
         bui.textwidget(edit=self._query, text='')
-        bui.textwidget(edit=self._player, text='')
+        self._selected_player = ''
+        _surface_button_edit(
+            self._player_button, label=self._player_button_label())
         self._search()
 
     def _open_mutes(self) -> None:

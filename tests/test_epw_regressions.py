@@ -251,7 +251,8 @@ class EPWRegressionTests(unittest.TestCase):
         namespace = {}
         _load_nodes(namespace, {
             '_chat_message_sender', '_saved_message_sender',
-            '_search_chat_entries', '_is_local_mute_match'})
+            '_chat_player_names', '_search_chat_entries',
+            '_is_local_mute_match'})
 
         matches = namespace['_search_chat_entries'](
             ['Bob: hello from recent', 'Alice: hello too'],
@@ -264,6 +265,16 @@ class EPWRegressionTests(unittest.TestCase):
                 ('recent', 'Bob: hello from recent', 'Bob'),
                 ('saved', 'Bob • hello saved at 2025/01/01:12:00', 'Bob'),
             ])
+        self.assertEqual(
+            namespace['_chat_player_names'](
+                ['Bob: hello', 'Alice: hi'],
+                ['Charlie • saved at 2025/01/01:12:00'],
+                ['Bob', 'Dana']),
+            ['Alice', 'Bob', 'Charlie', 'Dana'])
+        self.assertEqual(
+            namespace['_search_chat_entries'](
+                ['Bob: hello from recent'], [], '', 'bo'),
+            [])
         is_muted = namespace['_is_local_mute_match']
         records = [
             {'account': 'account-123', 'name': 'Alice'},
