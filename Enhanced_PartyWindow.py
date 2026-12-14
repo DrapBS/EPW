@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.15 > 3.16 (account-name player filter dropdown)
-__version__ = 'v3.16'
+# Updated: 3.16 > 3.17 (friends notice layout and live updates)
+__version__ = 'v3.17'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6017,6 +6017,151 @@ _FR_UPDATE_REPO = ('https://raw.githubusercontent.com/DrapBS/EPW/main/'
                    'Enhanced_PartyWindow.py')
 
 
+def _fr_set_notice(party: Any, text: str) -> None:
+    """Keep Friends empty-state notices inside the roster panel."""
+    width = max(80.0, float(party.ROSTER_W - 32))
+    wrap = globals().get('_fr_wrap')
+    lines = (wrap(text, width * 0.6, 0.6)
+             if text and callable(wrap) else ([text] if text else []))
+    bui.textwidget(
+        edit=party._empty_ros, text='\n'.join(lines), maxwidth=width,
+        color=(1, 1, 1, 0.5 if text else 0.0))
+
+
+_EPW_UPDATE_POLL_SECONDS = 60.0
+_EPW_UPDATE_STATE = globals().get('_EPW_UPDATE_STATE')
+if (not isinstance(_EPW_UPDATE_STATE, dict)
+        or not callable(getattr(_EPW_UPDATE_STATE.get('lock'), 'acquire', None))):
+    _EPW_UPDATE_STATE = {'lock': threading.Lock(), 'busy': False}
+_EPW_UPDATE_TIMER = globals().get('_EPW_UPDATE_TIMER')
+
+
+def _epw_version_key(value: str) -> Tuple[int, ...]:
+    import re as _re
+    numbers = _re.findall(r'\d+', str(value))
+    return tuple(int(item) for item in numbers) if numbers else (0,)
+
+
+def _fr_check_update() -> None:
+    """Check at launch and every minute; atomically apply and live-reload updates."""
+    global _EPW_UPDATE_TIMER
+    state = _EPW_UPDATE_STATE
+    try:
+        _EPW_UPDATE_TIMER = babase.AppTimer(
+            _EPW_UPDATE_POLL_SECONDS, _fr_check_update)
+    except Exception as exc:
+        print('[EPW Updater] Could not schedule next check: ' + str(exc))
+
+    if not _FR_UPDATE_REPO:
+        return
+    with state['lock']:
+        if state['busy']:
+            return
+        state['busy'] = True
+
+    def _finish() -> None:
+        with state['lock']:
+            state['busy'] = False
+
+    def _worker() -> None:
+        import inspect as _inspect
+        import os as _os
+        import re as _re
+        import sys as _sys
+        import tempfile as _tempfile
+        import urllib.request as _urlrequest
+
+        update_queued = False
+        try:
+            plugin_cls = globals().get('BetterPartyPlugin')
+            module_name = getattr(plugin_cls, '__module__', None)
+            module = _sys.modules.get(module_name) if module_name else None
+            install_path = globals().get('__file__')
+            if module is not None:
+                install_path = getattr(module, '__file__', None) or install_path
+            if not install_path and plugin_cls is not None:
+                install_path = _inspect.getfile(plugin_cls)
+            if not install_path or not _os.path.isfile(install_path):
+                raise RuntimeError('Cannot resolve the installed plugin file')
+            install_path = _os.path.abspath(install_path)
+
+            request = _urlrequest.Request(
+                _FR_UPDATE_REPO,
+                headers={'User-Agent': 'EPW-Updater/3.17',
+                         'Cache-Control': 'no-cache'})
+            with _urlrequest.urlopen(request, timeout=12) as response:
+                status = getattr(response, 'status', 200)
+                if status != 200:
+                    raise RuntimeError(
+                        'GitHub returned HTTP ' + str(status))
+                payload = response.read(2 * 1024 * 1024 + 1)
+            if not payload or len(payload) > 2 * 1024 * 1024:
+                raise RuntimeError('Downloaded file is empty or too large')
+            new_src = payload.decode('utf-8')
+            match = _re.search(
+                r"^__version__\s*=\s*['\"]([^'\"]+)['\"]",
+                new_src, _re.MULTILINE)
+            if match is None:
+                raise RuntimeError('Downloaded script has no __version__')
+            new_version = match.group(1).strip()
+            current_version = str(globals().get('__version__', '0')).strip()
+            print('[EPW Updater] Remote version: ' + new_version
+                  + '; installed version: ' + current_version)
+            if (_epw_version_key(new_version)
+                    <= _epw_version_key(current_version)):
+                return
+
+            compile(new_src, install_path, 'exec')
+            folder = _os.path.dirname(install_path)
+            fd, temp_path = _tempfile.mkstemp(
+                prefix='.epw_update_', suffix='.tmp', dir=folder)
+            try:
+                with _os.fdopen(fd, 'w', encoding='utf-8', newline='') as out:
+                    out.write(new_src)
+                    out.flush()
+                    _os.fsync(out.fileno())
+                _os.replace(temp_path, install_path)
+            except Exception:
+                try:
+                    _os.remove(temp_path)
+                except OSError:
+                    pass
+                raise
+
+            def _apply_live() -> None:
+                try:
+                    _hot_reload()
+                    if str(globals().get('__version__', '')) != new_version:
+                        raise RuntimeError('Live reload did not activate update')
+                    print('[EPW Updater] Applied ' + new_version + ' live')
+                except Exception as exc:
+                    print('[EPW Updater] Live reload failed: ' + str(exc))
+                    try:
+                        bui.screenmessage(_T('up_failed'),
+                                          color=(1, 0.5, 0.3))
+                    except Exception:
+                        pass
+                finally:
+                    _finish()
+
+            babase.pushcall(_apply_live, from_other_thread=True)
+            update_queued = True
+        except Exception as exc:
+            print('[EPW Updater] Check failed: '
+                  + type(exc).__name__ + ': ' + str(exc))
+        finally:
+            if not update_queued:
+                _finish()
+
+    try:
+        threading.Thread(
+            target=_worker, name='EPW-Updater', daemon=True).start()
+        print('[EPW Updater] Check started')
+    except Exception as exc:
+        _finish()
+        print('[EPW Updater] Could not start update worker: ' + str(exc))
+
+
 def _fr_install_diag() -> None:
     """Print (once per distinct failure) why the friends sync is failing."""
     try:
@@ -6510,47 +6655,6 @@ def _fr_post_update_to_inbox(version: str, download_url: str) -> None:
         _print_exception('BetterParty: _fr_post_update_to_inbox failed')
 
 
-def _watch_for_update(original_mtime: float, path: Optional[str] = None) -> None:
-    """Background thread: watch the mod file; notify inbox when it changes.
-
-    When a new version is detected the user gets an inbox notification with a
-    download button instead of an automatic hot-reload, so they can choose when
-    to apply the update.
-    """
-    try:
-        import inspect, os, time as _time
-        path = path or globals().get('__file__')
-        if not path:
-            path = inspect.getfile(BetterPartyPlugin)
-        # Poll every 2 seconds for up to 5 minutes
-        deadline = _time.time() + 300
-        while _time.time() < deadline:
-            _time.sleep(2)
-            try:
-                new_mtime = os.path.getmtime(path)
-            except OSError:
-                continue
-            if new_mtime != original_mtime:
-                # File changed on disk — read the new version string and post
-                # an inbox notification instead of silently hot-reloading.
-                try:
-                    with open(path, 'r', encoding='utf-8') as _f:
-                        new_src = _f.read()
-                    new_ver = __version__
-                    for line in new_src.splitlines():
-                        if line.startswith("__version__"):
-                            new_ver = line.split('=', 1)[1].strip().strip("'\"")
-                            break
-                except Exception:
-                    new_ver = '(new)'
-                babase.pushcall(
-                    lambda v=new_ver, p=path: _fr_post_update_to_inbox(v, p),
-                    from_other_thread=True)
-                return
-    except Exception:
-        pass
-
-
 # ba_meta export babase.Plugin
 class BetterPartyPlugin(babase.Plugin):
 
@@ -6559,16 +6663,6 @@ class BetterPartyPlugin(babase.Plugin):
         _fr_install_mainmenu_button()
         _fr_start()
         _fr_install_diag()
-        try:
-            # Start file-watcher before triggering the updater so we catch
-            # the new file being written without needing a restart.
-            import inspect, os
-            _mod_path = inspect.getfile(type(self))
-            _mtime = os.path.getmtime(_mod_path)
-            threading.Thread(
-                target=_watch_for_update, args=(_mtime, _mod_path), daemon=True).start()
-        except Exception:
-            pass
         try:
             _fr_check_update()
         except Exception:

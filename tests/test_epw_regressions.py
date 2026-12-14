@@ -305,6 +305,37 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(config['BetterParty_MutedPlayers'], [])
         self.assertEqual(config.commit_count, 3)
 
+    def test_friends_notice_wraps_to_roster_width(self):
+        rendered = {}
+        wrapped = {}
+
+        def wrap(text, max_pixels, scale):
+            wrapped.update(text=text, max_pixels=max_pixels, scale=scale)
+            return ['A notice', 'that wraps']
+
+        namespace = {
+            'bui': types.SimpleNamespace(
+                textwidget=lambda **kwargs: rendered.update(kwargs)),
+            '_fr_wrap': wrap,
+        }
+        _load_nodes(namespace, {'_fr_set_notice'})
+        party = types.SimpleNamespace(ROSTER_W=232, _empty_ros='empty')
+
+        namespace['_fr_set_notice'](party, 'A notice that wraps')
+
+        self.assertEqual(rendered['maxwidth'], 200.0)
+        self.assertEqual(rendered['text'], 'A notice\nthat wraps')
+        self.assertEqual(wrapped['max_pixels'], 120.0)
+        self.assertEqual(rendered['edit'], 'empty')
+
+    def test_update_version_key_compares_numeric_components(self):
+        namespace = {}
+        _load_nodes(namespace, {'_epw_version_key'})
+
+        key = namespace['_epw_version_key']
+        self.assertGreater(key('v3.10'), key('v3.9'))
+        self.assertEqual(key('v3.17'), (3, 17))
+
 
 if __name__ == '__main__':
     unittest.main()
