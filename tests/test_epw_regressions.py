@@ -31,6 +31,30 @@ def _load_nodes(namespace, names, include_disconnect_state=False):
     exec(compile(module, str(SOURCE_PATH), 'exec'), namespace)
 
 
+def _friends_source():
+    blob_assignment = next(
+        node for node in SOURCE_TREE.body
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name)
+            and target.id == '_FRIENDS_BLOB'
+            for target in node.targets))
+    raw = base64.b64decode(ast.literal_eval(blob_assignment.value))
+    seed, tag, ciphertext = raw[:16], raw[16:32], raw[32:]
+    key = hashlib.sha256(b'BetterParty.fr.v2' + seed).digest()
+    assert hmac.compare_digest(
+        hmac.new(key, ciphertext, hashlib.sha256).digest()[:16], tag)
+    stream = bytearray()
+    counter = 0
+    while len(stream) < len(ciphertext):
+        stream += hmac.new(
+            key, counter.to_bytes(4, 'big'), hashlib.sha256).digest()
+        counter += 1
+    return zlib.decompress(bytes(
+        left ^ right for left, right in zip(ciphertext, stream)
+    )).decode('utf-8')
+
+
 class _FakeThread:
     def __init__(self, *args, **kwargs):
         pass
@@ -334,35 +358,69 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(rendered['edit'], 'empty')
 
     def test_friends_add_buttons_fit_inside_their_row_slots(self):
-        blob_assignment = next(
-            node for node in SOURCE_TREE.body
-            if isinstance(node, ast.Assign)
-            and any(
-                isinstance(target, ast.Name)
-                and target.id == '_FRIENDS_BLOB'
-                for target in node.targets))
-        raw = base64.b64decode(ast.literal_eval(blob_assignment.value))
-        seed, tag, ciphertext = raw[:16], raw[16:32], raw[32:]
-        key = hashlib.sha256(b'BetterParty.fr.v2' + seed).digest()
-        self.assertTrue(hmac.compare_digest(
-            hmac.new(key, ciphertext, hashlib.sha256).digest()[:16], tag))
-        stream = bytearray()
-        counter = 0
-        while len(stream) < len(ciphertext):
-            stream += hmac.new(
-                key, counter.to_bytes(4, 'big'), hashlib.sha256).digest()
-            counter += 1
-        friends_source = zlib.decompress(bytes(
-            left ^ right for left, right in zip(ciphertext, stream)
-        )).decode('utf-8')
+        friends_source = _friends_source()
         start = friends_source.index('def _fr_render_players(party) -> str:')
         end = friends_source.index('\n\n_FR_CARD_H', start)
         player_renderer = friends_source[start:end]
 
         self.assertEqual(
             player_renderer.count(
-                "position=(cw - 23, 4), size=(16, 16), label=''"), 2)
-        self.assertEqual(player_renderer.count('iconscale=0.7'), 2)
+                "position=(cw - 26, 1), size=(22, 22), label=''"), 2)
+        self.assertEqual(player_renderer.count('iconscale=0.55'), 2)
+
+    def test_player_list_add_button_dispatches_friend_request(self):
+        friends_source = _friends_source()
+        start = friends_source.index('def _fr_render_players(party) -> str:')
+        end = friends_source.index('\n\n_FR_CARD_H', start)
+        renderer = ast.parse(friends_source[start:end]).body[0]
+        button_calls = []
+        requests = []
+        namespace = {
+            'bui': types.SimpleNamespace(
+                containerwidget=lambda **kwargs: object(),
+                textwidget=lambda **kwargs: object(),
+                buttonwidget=lambda **kwargs: (
+                    button_calls.append(kwargs) or object()),
+                gettexture=lambda name: name,
+                Lstr=lambda **kwargs: kwargs.get('value', '')),
+            '_FR': types.SimpleNamespace(friend_keys=set(), sent=set()),
+            '_fr_norm': lambda value: str(value).strip().casefold(),
+            '_fr_clean': lambda value: str(value or '').strip(),
+            '_fr_my_name': lambda: 'Owner',
+            '_fr_get_nick': lambda account: '',
+            '_fr_text': lambda *args, **kwargs: None,
+            '_fr_fit': lambda value, *args: value,
+            '_weak_method_call': lambda *args: (lambda: None),
+            '_weak_call_args': lambda func, owner, *args: (
+                lambda: func(owner, *args)),
+            '_fr_add_friend': lambda *args: requests.append(args),
+        }
+        module = ast.Module(
+            body=[FUTURE_ANNOTATIONS, renderer], type_ignores=[])
+        ast.fix_missing_locations(module)
+        exec(compile(module, '<friends renderer>', 'exec'), namespace)
+        entry = {
+            'display_string': 'TargetAccount',
+            'client_id': 3,
+            'players': [{'name_full': 'Panda', 'name': 'Panda'}],
+        }
+        party = types.SimpleNamespace(
+            _roster=[entry],
+            _skin=types.SimpleNamespace(pal={'accent': (1.0, 0.5, 0.2)}),
+            ROSTER_W=232,
+            _my_name='Owner',
+            _rcol=object(),
+            _roster_widgets=[],
+            _fr_cards=[],
+            _roster_name=lambda roster_entry: 'Panda')
+
+        namespace['_fr_render_players'](party)
+
+        self.assertEqual(len(button_calls), 1)
+        self.assertEqual(button_calls[0]['size'], (22, 22))
+        button_calls[0]['on_activate_call']()
+        self.assertEqual(
+            requests, [(party, 'TargetAccount', 'Panda', False)])
 
     def test_update_version_key_compares_numeric_components(self):
         namespace = {}
