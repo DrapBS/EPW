@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.16 > 3.17 (friends notice layout and live updates)
-__version__ = 'v3.17'
+# Updated: 3.17 > 3.18 (fit Friends add buttons inside roster rows)
+__version__ = 'v3.18'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6017,6 +6017,24 @@ _FR_UPDATE_REPO = ('https://raw.githubusercontent.com/DrapBS/EPW/main/'
                    'Enhanced_PartyWindow.py')
 
 
+_fr_render_base = _fr_render
+
+
+def _fr_fit_player_add_buttons(party: Any) -> None:
+    if getattr(party, '_ros_tab', None) != 'players':
+        return
+    width = party.ROSTER_W - 32
+    for button, _style in getattr(party, '_fr_cards', []):
+        bui.buttonwidget(
+            edit=button, position=(width - 32, 3), size=(18, 18),
+            iconscale=0.8)
+
+
+def _fr_render(win: Any, force: bool = False) -> None:
+    _fr_render_base(win, force)
+    _fr_fit_player_add_buttons(win)
+
+
 def _fr_set_notice(party: Any, text: str) -> None:
     """Keep Friends empty-state notices inside the roster panel."""
     width = max(80.0, float(party.ROSTER_W - 32))
@@ -6087,7 +6105,7 @@ def _fr_check_update() -> None:
 
             request = _urlrequest.Request(
                 _FR_UPDATE_REPO,
-                headers={'User-Agent': 'EPW-Updater/3.17',
+                headers={'User-Agent': 'EPW-Updater/3.18',
                          'Cache-Control': 'no-cache'})
             with _urlrequest.urlopen(request, timeout=12) as response:
                 status = getattr(response, 'status', 200)
