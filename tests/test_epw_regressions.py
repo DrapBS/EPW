@@ -1,4 +1,5 @@
 import ast
+import json
 import pathlib
 import time
 import types
@@ -43,6 +44,76 @@ class _FakeConfig(dict):
 
 
 class EPWRegressionTests(unittest.TestCase):
+    def _backup_namespace(self, config):
+        namespace = {
+            'babase': types.SimpleNamespace(
+                app=types.SimpleNamespace(config=config)),
+            'json': json,
+            '_SETTINGS_BACKUP_FORMAT': 'epw-settings',
+            '_SETTINGS_BACKUP_VERSION': 1,
+            '_MAX_SETTINGS_BACKUP_CHARS': 65536,
+            '_MAX_SAVED_MSGS': 50,
+            '_CFG_THEME': 'BetterParty_Theme',
+            '_CFG_FX': 'BetterParty_FX',
+            '_CFG_SPEED': 'BetterParty_Speed',
+            '_CFG_HUB_TAB': 'BetterParty_HubTab',
+            '_CFG_HUB_SORT': 'BetterParty_HubSort',
+            '_CFG_AUTO': 'BetterParty_Auto',
+            '_CFG_SAVED_MSGS': 'BetterParty_SavedMsgs',
+            '_CFG_TRANS_LANG': 'BetterParty_TransLang',
+            '_CFG_LANG': 'BetterParty_Lang',
+            '_CFG_TEXTURE': 'BetterParty_Texture',
+            '_CFG_TEXTURE_NAME': 'BetterParty_TextureName',
+            '_CFG_RECONNECT': 'BetterParty_Reconnect',
+            '_CFG_ALERTS': 'BetterParty_Alerts',
+            '_CFG_QUICK': 'BetterParty_Quick',
+            '_CFG_CMDS': 'BetterParty_Cmds',
+            '_CFG_AUTO_SEND': 'BetterParty_AutoSend',
+            '_CFG_TRANS_SRC_O': 'BetterParty_TransSrcO',
+            '_CFG_TRANS_TGT_O': 'BetterParty_TransTgtO',
+            '_CFG_TRANS_SRC_Y': 'BetterParty_TransSrcY',
+            '_CFG_TRANS_TGT_Y': 'BetterParty_TransTgtY',
+            '_BACKUP_SETTING_KEYS': (
+                'BetterParty_Theme', 'BetterParty_FX',
+                'BetterParty_Speed', 'BetterParty_HubTab',
+                'BetterParty_HubSort', 'BetterParty_Auto',
+                'BetterParty_SavedMsgs', 'BetterParty_TransLang',
+                'BetterParty_Lang', 'BetterParty_Texture',
+                'BetterParty_TextureName', 'BetterParty_Reconnect',
+                'BetterParty_Alerts', 'BetterParty_Quick', 'BetterParty_Cmds',
+                'BetterParty_AutoSend', 'BetterParty_TransSrcO',
+                'BetterParty_TransTgtO', 'BetterParty_TransSrcY',
+                'BetterParty_TransTgtY', 'BetterParty_AutoGreet',
+                'PartyWindow_Wave_Colors'),
+            '_BACKUP_BOOL_KEYS': {
+                'BetterParty_Auto', 'BetterParty_Reconnect',
+                'BetterParty_Alerts', 'BetterParty_AutoSend',
+                'BetterParty_AutoGreet'},
+            '_BACKUP_LIST_LIMITS': {
+                'BetterParty_SavedMsgs': 50,
+                'BetterParty_Quick': 200,
+                'BetterParty_Cmds': 200},
+            '_BACKUP_STRING_KEYS': {
+                'BetterParty_Theme', 'BetterParty_HubTab',
+                'BetterParty_HubSort', 'BetterParty_TransLang',
+                'BetterParty_Lang', 'BetterParty_Texture',
+                'BetterParty_TextureName', 'BetterParty_TransSrcO',
+                'BetterParty_TransTgtO', 'BetterParty_TransSrcY',
+                'BetterParty_TransTgtY'},
+            '_SPEED_VALUES': [0.5, 1.0, 1.8],
+            '_HUB_SORTS': ['recent', 'name', 'joins', 'ping'],
+            '_LANG_IN': {'en': {}, 'ar': {}, 'es': {}, 'fr': {}},
+            '_TRANS_LANGS': {'Auto Detect': 'auto', 'English': 'en'},
+            '_TEX_NAMES': ['Sky'],
+            'THEMES': {'Aurora': {}},
+        }
+        _load_nodes(
+            namespace,
+            {'_srv_key', '_validate_settings_backup',
+             '_settings_backup_json', '_parse_settings_backup',
+             '_apply_settings_backup'})
+        return namespace
+
     def test_disconnect_hook_survives_module_reload(self):
         class FakeScene:
             def __init__(self):
@@ -98,6 +169,65 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(updated['count'], 1)
         self.assertEqual(updated['name'], 'Updated name')
         self.assertEqual(config.commit_count, 2)
+
+    def test_backup_excludes_credentials_and_restores_only_epw_favorites(self):
+        config = _FakeConfig()
+        config['BetterParty_Theme'] = 'Aurora'
+        config['BetterParty_SavedMsgs'] = ['Keep this private']
+        config['BetterParty_FriendsAuth2'] = 'do-not-export'
+        config['Saved Servers'] = {
+            'old.example@4321': {
+                'addr': 'old.example', 'port': 4321, 'name': 'Old EPW fav'},
+            'Game server': {
+                'addr': 'game.example', 'port': 8765, 'name': 'Game server'},
+            'new.example@5432': {
+                'addr': 'new.example', 'port': 5432, 'name': 'New EPW fav'},
+        }
+        namespace = self._backup_namespace(config)
+
+        payload = namespace['_settings_backup_json']()
+        data = json.loads(payload)
+        self.assertNotIn('BetterParty_FriendsAuth2', data['settings'])
+        self.assertEqual(
+            data['favorites'],
+            [
+                {'addr': 'old.example', 'port': 4321, 'name': 'Old EPW fav'},
+                {'addr': 'new.example', 'port': 5432, 'name': 'New EPW fav'},
+            ])
+
+        data['favorites'] = [
+            {'addr': 'new.example', 'port': 5432, 'name': 'New EPW fav'}]
+        payload = json.dumps(data)
+        settings, favorites = namespace['_parse_settings_backup'](payload)
+        namespace['_apply_settings_backup'](settings, favorites)
+        saved = config['Saved Servers']
+        self.assertIn('Game server', saved)
+        self.assertNotIn('old.example@4321', saved)
+        self.assertEqual(saved['new.example@5432']['name'], 'New EPW fav')
+        self.assertEqual(config['BetterParty_FriendsAuth2'], 'do-not-export')
+        self.assertEqual(config.commit_count, 1)
+
+    def test_backup_rejects_unknown_settings_and_invalid_types(self):
+        config = _FakeConfig()
+        namespace = self._backup_namespace(config)
+        parse_backup = namespace['_parse_settings_backup']
+        payload = {
+            'format': 'epw-settings',
+            'version': 1,
+            'settings': {'BetterParty_Theme': 'Aurora'},
+            'favorites': [],
+        }
+
+        unsafe = dict(payload)
+        unsafe['settings'] = {
+            'BetterParty_FriendsAuth2': 'secret'}
+        with self.assertRaises(ValueError):
+            parse_backup(json.dumps(unsafe))
+
+        invalid = dict(payload)
+        invalid['settings'] = {'BetterParty_Auto': 'yes'}
+        with self.assertRaises(ValueError):
+            parse_backup(json.dumps(invalid))
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import colorsys
+import json
 import logging
 import math
 import random
@@ -335,6 +336,51 @@ _I18N: Dict[str, Dict[str, str]] = {
                    'es': 'Ajustes de traducción', 'fr': 'Réglages de traduction'},
     'menu_lang': {'en': '🌍 Language', 'ar': '🌍 اللغة', 'es': '🌍 Idioma', 'fr': '🌍 Langue'},
     'menu_credits': {'en': 'Credits', 'ar': 'عن المود', 'es': 'Créditos', 'fr': 'Crédits'},
+    'menu_backup': {'en': 'Settings backup', 'ar': 'نسخ الإعدادات احتياطياً',
+                    'es': 'Copia de ajustes', 'fr': 'Sauvegarde des réglages'},
+    'backup_title': {'en': 'Settings Backup', 'ar': 'نسخة احتياطية للإعدادات',
+                     'es': 'Copia de seguridad', 'fr': 'Sauvegarde des réglages'},
+    'backup_warning': {
+        'en': 'Includes saved messages and favorite server addresses. Keep it private; friend login credentials are excluded.',
+        'ar': 'تتضمن الرسائل المحفوظة وعناوين السيرفرات المفضلة. احتفظ بها خاصة؛ بيانات دخول الأصدقاء غير مضمنة.',
+        'es': 'Incluye mensajes guardados y direcciones favoritas. Guárdala en privado; no incluye credenciales de amigos.',
+        'fr': 'Inclut les messages enregistrés et les adresses favorites. Gardez-la privée ; les identifiants amis sont exclus.'},
+    'backup_input': {'en': 'Paste backup text here', 'ar': 'ألصق نص النسخة هنا',
+                     'es': 'Pega aquí la copia', 'fr': 'Collez la sauvegarde ici'},
+    'backup_copy': {'en': 'Copy backup', 'ar': 'نسخ النسخة',
+                    'es': 'Copiar', 'fr': 'Copier'},
+    'backup_restore': {'en': 'Restore', 'ar': 'استعادة',
+                       'es': 'Restaurar', 'fr': 'Restaurer'},
+    'backup_copied': {'en': 'Backup copied. Keep it private.',
+                      'ar': 'تم نسخ النسخة. احتفظ بها خاصة.',
+                      'es': 'Copia realizada. Guárdala en privado.',
+                      'fr': 'Sauvegarde copiée. Gardez-la privée.'},
+    'backup_export_failed': {'en': 'Could not create settings backup.',
+                             'ar': 'تعذّر إنشاء نسخة احتياطية للإعدادات.',
+                             'es': 'No se pudo crear la copia de seguridad.',
+                             'fr': 'Impossible de créer la sauvegarde.'},
+    'backup_manual': {'en': 'Clipboard unavailable; copy the text manually.',
+                      'ar': 'الحافظة غير متاحة؛ انسخ النص يدوياً.',
+                      'es': 'Portapapeles no disponible; copia el texto manualmente.',
+                      'fr': 'Presse-papiers indisponible ; copiez le texte manuellement.'},
+    'backup_invalid': {'en': 'Invalid or unsupported backup.',
+                       'ar': 'نسخة احتياطية غير صالحة أو غير مدعومة.',
+                       'es': 'Copia no válida o no compatible.',
+                       'fr': 'Sauvegarde invalide ou non prise en charge.'},
+    'backup_confirm': {
+        'en': 'Restore these EPW settings and saved messages? Current EPW favorites will be replaced.',
+        'ar': 'هل تريد استعادة إعدادات ورسائل EPW؟ ستُستبدل المفضلة الحالية.',
+        'es': '¿Restaurar ajustes y mensajes de EPW? Se reemplazarán los favoritos actuales.',
+        'fr': 'Restaurer ces réglages et messages EPW ? Les favoris EPW actuels seront remplacés.'},
+    'backup_restored': {
+        'en': 'Settings restored. Reopen the party window to apply them.',
+        'ar': 'تمت الاستعادة. أعد فتح نافذة المجموعة لتطبيقها.',
+        'es': 'Ajustes restaurados. Reabre la ventana de grupo para aplicarlos.',
+        'fr': 'Réglages restaurés. Rouvrez la fenêtre de groupe pour les appliquer.'},
+    'backup_failed': {'en': 'Could not restore settings.',
+                      'ar': 'تعذّرت استعادة الإعدادات.',
+                      'es': 'No se pudieron restaurar los ajustes.',
+                      'fr': 'Impossible de restaurer les réglages.'},
     'lang_title': {'en': 'Language', 'ar': 'اللغة', 'es': 'Idioma', 'fr': 'Langue'},
     'lang_set': {'en': 'Language: {n}', 'ar': 'اللغة: {n}', 'es': 'Idioma: {n}', 'fr': 'Langue : {n}'},
     # ── live status / reconnect ──
@@ -2074,6 +2120,185 @@ def _onoff(v: Any) -> str:
     return _T('on' if v else 'off')
 
 
+_SETTINGS_BACKUP_FORMAT = 'epw-settings'
+_SETTINGS_BACKUP_VERSION = 1
+_MAX_SETTINGS_BACKUP_CHARS = 65536
+_BACKUP_SETTING_KEYS = (
+    _CFG_THEME, _CFG_FX, _CFG_SPEED, _CFG_HUB_TAB, _CFG_HUB_SORT, _CFG_AUTO,
+    _CFG_SAVED_MSGS, _CFG_TRANS_LANG, _CFG_LANG, _CFG_TEXTURE,
+    _CFG_TEXTURE_NAME, _CFG_RECONNECT, _CFG_ALERTS, _CFG_QUICK, _CFG_CMDS,
+    _CFG_AUTO_SEND, _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O, _CFG_TRANS_SRC_Y,
+    _CFG_TRANS_TGT_Y, 'BetterParty_AutoGreet', 'PartyWindow_Wave_Colors')
+_BACKUP_BOOL_KEYS = {
+    _CFG_AUTO, _CFG_RECONNECT, _CFG_ALERTS, _CFG_AUTO_SEND,
+    'BetterParty_AutoGreet'}
+_BACKUP_LIST_LIMITS = {
+    _CFG_SAVED_MSGS: _MAX_SAVED_MSGS,
+    _CFG_QUICK: 200,
+    _CFG_CMDS: 200,
+}
+_BACKUP_STRING_KEYS = {
+    _CFG_THEME, _CFG_HUB_TAB, _CFG_HUB_SORT, _CFG_TRANS_LANG, _CFG_LANG,
+    _CFG_TEXTURE, _CFG_TEXTURE_NAME, _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O,
+    _CFG_TRANS_SRC_Y, _CFG_TRANS_TGT_Y,
+}
+
+
+def _validate_settings_backup(payload: Any
+                              ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    if (not isinstance(payload, dict)
+            or set(payload) != {'format', 'version', 'settings', 'favorites'}
+            or payload.get('format') != _SETTINGS_BACKUP_FORMAT
+            or type(payload.get('version')) is not int
+            or payload['version'] != _SETTINGS_BACKUP_VERSION):
+        raise ValueError('Unsupported EPW backup format')
+
+    settings = payload['settings']
+    if not isinstance(settings, dict):
+        raise ValueError('Invalid settings data')
+    if not set(settings).issubset(_BACKUP_SETTING_KEYS):
+        raise ValueError('Backup contains unsupported settings')
+
+    for key, value in settings.items():
+        if key in _BACKUP_BOOL_KEYS:
+            if type(value) is not bool:
+                raise ValueError('Invalid boolean setting')
+        elif key in _BACKUP_LIST_LIMITS:
+            limit = _BACKUP_LIST_LIMITS[key]
+            if (not isinstance(value, list) or len(value) > limit
+                    or any(not isinstance(item, str) or len(item) > 4000
+                           for item in value)):
+                raise ValueError('Invalid list setting')
+        elif key == _CFG_FX:
+            if type(value) is not int or value not in (0, 1, 2):
+                raise ValueError('Invalid effects setting')
+        elif key == _CFG_SPEED:
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or value not in _SPEED_VALUES):
+                raise ValueError('Invalid animation speed')
+        elif key == 'PartyWindow_Wave_Colors':
+            if (not isinstance(value, list) or len(value) != 2
+                    or any(not isinstance(color, list) or len(color) != 3
+                           or any(isinstance(c, bool)
+                                  or not isinstance(c, (int, float))
+                                  or not 0.0 <= c <= 1.0 for c in color)
+                           for color in value)):
+                raise ValueError('Invalid custom colors')
+        elif key in _BACKUP_STRING_KEYS:
+            if not isinstance(value, str) or len(value) > 80:
+                raise ValueError('Invalid text setting')
+            if key == _CFG_THEME and value not in set(THEMES) | {'Custom'}:
+                raise ValueError('Unknown theme')
+            if key == _CFG_HUB_TAB and value not in ('history', 'favorites'):
+                raise ValueError('Unknown server tab')
+            if key == _CFG_HUB_SORT and value not in _HUB_SORTS:
+                raise ValueError('Unknown server sort')
+            if key == _CFG_LANG and value not in _LANG_IN:
+                raise ValueError('Unknown interface language')
+            if key in (_CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O,
+                       _CFG_TRANS_SRC_Y, _CFG_TRANS_TGT_Y):
+                if value not in _TRANS_LANGS:
+                    raise ValueError('Unknown translation language')
+            if key == _CFG_TRANS_LANG:
+                if value not in set(_TRANS_LANGS) | set(_TRANS_LANGS.values()):
+                    raise ValueError('Unknown translation language')
+            if key == _CFG_TEXTURE and value not in _TEX_NAMES + ['Custom']:
+                raise ValueError('Unknown texture')
+            if key == _CFG_TEXTURE_NAME and len(value) > 80:
+                raise ValueError('Texture name is too long')
+        else:
+            raise ValueError('Unsupported setting')
+
+    favorites = payload['favorites']
+    if not isinstance(favorites, list) or len(favorites) > 300:
+        raise ValueError('Invalid favorites data')
+    normalized_favorites = []
+    for favorite in favorites:
+        if (not isinstance(favorite, dict)
+                or set(favorite) != {'addr', 'port', 'name'}):
+            raise ValueError('Invalid favorite')
+        addr, port, name = (favorite['addr'], favorite['port'],
+                            favorite['name'])
+        if (not isinstance(addr, str) or not addr or len(addr) > 255
+                or addr != addr.strip()
+                or any(char.isspace() for char in addr)
+                or type(port) is not int or not 1 <= port <= 65535
+                or not isinstance(name, str) or len(name) > 120):
+            raise ValueError('Invalid favorite')
+        normalized_favorites.append({
+            'addr': addr, 'port': port, 'name': name or addr})
+    return settings, normalized_favorites
+
+
+def _settings_backup_json() -> str:
+    cfg = babase.app.config
+    settings = {key: cfg[key] for key in _BACKUP_SETTING_KEYS if key in cfg}
+    favorites = []
+    saved = cfg.get('Saved Servers', {})
+    if isinstance(saved, dict):
+        for key, value in saved.items():
+            if not isinstance(value, dict):
+                continue
+            try:
+                addr = str(value.get('addr', '')).strip()
+                port = int(value.get('port', 0))
+                name = str(value.get('name', '') or addr)
+            except (TypeError, ValueError):
+                continue
+            if key == _srv_key(addr, port) and addr:
+                favorites.append({'addr': addr, 'port': port, 'name': name})
+    payload = {
+        'format': _SETTINGS_BACKUP_FORMAT,
+        'version': _SETTINGS_BACKUP_VERSION,
+        'settings': settings,
+        'favorites': favorites,
+    }
+    _validate_settings_backup(payload)
+    text = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+    if len(text) > _MAX_SETTINGS_BACKUP_CHARS:
+        raise ValueError('EPW backup is too large')
+    return text
+
+
+def _parse_settings_backup(raw: str
+                           ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError('Empty EPW backup')
+    if len(raw) > _MAX_SETTINGS_BACKUP_CHARS:
+        raise ValueError('EPW backup is too large')
+    try:
+        payload = json.loads(raw)
+    except (TypeError, RecursionError, json.JSONDecodeError) as exc:
+        raise ValueError('Invalid EPW backup JSON') from exc
+    return _validate_settings_backup(payload)
+
+
+def _apply_settings_backup(settings: Dict[str, Any],
+                           favorites: List[Dict[str, Any]]) -> None:
+    cfg = babase.app.config
+    for key, value in settings.items():
+        cfg[key] = value
+
+    saved = cfg.get('Saved Servers', {})
+    if not isinstance(saved, dict):
+        saved = {}
+    for key, value in list(saved.items()):
+        if not isinstance(value, dict):
+            continue
+        try:
+            addr = str(value.get('addr', '')).strip()
+            port = int(value.get('port', 0))
+        except (TypeError, ValueError):
+            continue
+        if addr and key == _srv_key(addr, port):
+            del saved[key]
+    for favorite in favorites:
+        key = _srv_key(favorite['addr'], favorite['port'])
+        saved[key] = dict(favorite)
+    cfg['Saved Servers'] = saved
+    cfg.commit()
+
+
 def _options_items() -> Tuple[List[str], List[str]]:
     cfg = babase.app.config
     muted = cfg.resolve('Chat Muted')
@@ -2087,7 +2312,8 @@ def _options_items() -> Tuple[List[str], List[str]]:
     tgt_o = cfg.get(_CFG_TRANS_TGT_O, 'English')
     tgt_y = cfg.get(_CFG_TRANS_TGT_Y, 'English')
     return (['profile', 'mute', 'clear', 'autosend', 'reconnect', 'alerts',
-             'autogreet', 'copyip', 'trans_settings', 'language', 'credits'],
+             'autogreet', 'copyip', 'trans_settings', 'language', 'backup',
+             'credits'],
             [_T('menu_profile'),
              _T('menu_unmute') if muted else _T('menu_mute'),
              _T('menu_clear'),
@@ -2098,6 +2324,7 @@ def _options_items() -> Tuple[List[str], List[str]]:
              _T('menu_copyip'),
              _T('menu_trans'),
              _T('menu_lang'),
+             _T('menu_backup'),
              _T('menu_credits')])
 
 
@@ -2164,6 +2391,8 @@ def _options_choice(choice: str, party: Any = None) -> None:
             party._show_trans_settings()
     elif choice == 'language':
         _open_lang_picker(party)
+    elif choice == 'backup':
+        _SettingsBackupWindow()
     elif choice == 'credits':
         _open_credits()
 
@@ -2260,6 +2489,97 @@ class _Overlay:
                 bui.containerwidget(edit=self._root, transition='out_scale')
         except Exception:
             pass
+
+
+class _SettingsBackupWindow(_Overlay):
+    """Export and restore EPW settings using a private clipboard backup."""
+
+    def __init__(self) -> None:
+        w, h = 520.0, 360.0
+        super().__init__(w, h, [
+            (12, h - 58, w - 24, 46, 12, 'head'),
+            (16, h - 126, w - 32, 54, 12, 'card'),
+            (16, 86, w - 32, 116, 12, 'field'),
+        ], use_texture=False)
+        self.text('text', position=(w / 2, h - 35), size=(0, 0),
+                  scale=0.95, text=_T('backup_title'),
+                  h_align='center', v_align='center')
+        self.button(position=(18, h - 54), size=(34, 34),
+                    label=_special_char(bui.SpecialChar.CLOSE),
+                    on_activate_call=self.close)
+        self.text('light', position=(28, h - 118), size=(w - 56, 46),
+                  scale=0.56, text=_T('backup_warning'),
+                  maxwidth=w - 68, h_align='center', v_align='center')
+        self.text('light', position=(30, 176), size=(w - 60, 16),
+                  scale=0.52, text=_T('backup_input'),
+                  h_align='left', v_align='center')
+        self._field = bui.textwidget(
+            parent=self._root, position=(30, 108), size=(w - 60, 62),
+            editable=True, text='', max_chars=_MAX_SETTINGS_BACKUP_CHARS,
+            description=_T('backup_input'), autoselect=True,
+            h_align='left', v_align='center', shadow=0.3, flatness=1.0,
+            color=(1.0, 1.0, 1.0))
+        self.button(position=(22, 24), size=(148, 48),
+                    label=_T('backup_copy'),
+                    on_activate_call=self._copy_backup)
+        self.button(position=(186, 24), size=(148, 48),
+                    label=_T('backup_restore'),
+                    on_activate_call=self._restore_backup)
+        self.button(position=(350, 24), size=(148, 48),
+                    label=babase.Lstr(resource='cancelText'),
+                    on_activate_call=self.close,
+                    _button_style='neutral')
+        bui.containerwidget(
+            edit=self._root, on_cancel_call=self.close,
+            selected_child=self._field)
+
+    def _copy_backup(self) -> None:
+        try:
+            payload = _settings_backup_json()
+            bui.textwidget(edit=self._field, text=payload)
+        except Exception:
+            _print_exception('EPW settings backup export failed')
+            bui.screenmessage(_T('backup_export_failed'),
+                              color=(1.0, 0.45, 0.35))
+            return
+        try:
+            if bui.clipboard_is_supported():
+                bui.clipboard_set_text(payload)
+                bui.screenmessage(_T('backup_copied'),
+                                  color=(0.55, 0.9, 1.0))
+                return
+        except Exception:
+            _print_exception('EPW settings backup clipboard copy failed')
+        bui.screenmessage(_T('backup_manual'),
+                          color=(1.0, 0.8, 0.35))
+
+    def _restore_backup(self) -> None:
+        raw = bui.textwidget(query=self._field) or ''
+        try:
+            settings, favorites = _parse_settings_backup(raw)
+        except ValueError:
+            bui.screenmessage(_T('backup_invalid'),
+                              color=(1.0, 0.45, 0.35))
+            bui.getsound('error').play()
+            return
+        ConfirmWindow(
+            babase.Lstr(value=_T('backup_confirm')),
+            bui.CallStrict(self._apply_backup, settings, favorites),
+            width=460, height=170)
+
+    def _apply_backup(self, settings: Dict[str, Any],
+                      favorites: List[Dict[str, Any]]) -> None:
+        try:
+            _apply_settings_backup(settings, favorites)
+        except Exception:
+            _print_exception('EPW settings backup restore failed')
+            bui.screenmessage(_T('backup_failed'),
+                              color=(1.0, 0.45, 0.35))
+            return
+        self.close()
+        bui.getsound('ding').play()
+        bui.screenmessage(_T('backup_restored'),
+                          color=(0.55, 0.9, 1.0))
 
 
 def _fx_button(parent: Any, x: float, y: float, w: float, h: float,

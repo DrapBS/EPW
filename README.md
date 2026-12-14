@@ -56,6 +56,7 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 - **Effect controls:** Off, Low, and High effect levels, with adjustable animation speed.
 - **Chat utilities:** reply, translate, save, copy, chat history, quick replies, and command shortcuts.
 - **Saved messages:** keep up to 50 saved chat messages.
+- **Settings backup:** export and restore EPW preferences, custom colors, saved messages, and EPW server favorites.
 - **Player tools:** player actions, nickname management, and convenient command shortcuts.
 - **Server Hub:** server history and favorites, search, sorting, ping refresh, and server entry management.
 - **Profile and friends integration:** profile access, friends interface, and inbox-related features.
@@ -89,6 +90,7 @@ You can also use custom colors, random theme selection, and automatic theme swit
 
 - Open the BombSquad party window to use the redesigned interface.
 - Open the style/theme controls to select a theme or customize colors.
+- Open Options → Settings backup to copy or restore EPW settings. Backups include saved messages and favorite server addresses; keep them private.
 - Use the chat controls for saved messages, replies, translation, and quick actions.
 - Open the relevant player or server controls to access their available tools.
 
