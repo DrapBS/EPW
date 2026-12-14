@@ -328,32 +328,24 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(wrapped['max_pixels'], 120.0)
         self.assertEqual(rendered['edit'], 'empty')
 
-    def test_player_add_buttons_are_shrunk_and_inset(self):
-        edits = []
+    def test_player_add_button_row_uses_inset_width(self):
+        widths = []
+
+        class FakeParty:
+            ROSTER_W = 232
+
         namespace = {
-            'bui': types.SimpleNamespace(
-                buttonwidget=lambda **kwargs: edits.append(kwargs)),
+            '_fr_render_players_base': (
+                lambda party: widths.append(party.ROSTER_W) or 'rendered'),
         }
-        _load_nodes(namespace, {'_fr_fit_player_add_buttons'})
-        party = types.SimpleNamespace(
-            _ros_tab='players', ROSTER_W=232,
-            _fr_cards=[('add-button', 'accent')])
+        _load_nodes(namespace, {'_fr_render_players'})
+        party = FakeParty()
 
-        namespace['_fr_fit_player_add_buttons'](party)
+        result = namespace['_fr_render_players'](party)
 
-        self.assertEqual(
-            edits,
-            [{
-                'edit': 'add-button',
-                'position': (168, 3),
-                'size': (18, 18),
-                'iconscale': 0.8,
-            }])
-
-        edits.clear()
-        party._ros_tab = 'friends'
-        namespace['_fr_fit_player_add_buttons'](party)
-        self.assertEqual(edits, [])
+        self.assertEqual(result, 'rendered')
+        self.assertEqual(widths, [214])
+        self.assertEqual(party.ROSTER_W, 232)
 
     def test_update_version_key_compares_numeric_components(self):
         namespace = {}
