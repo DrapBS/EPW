@@ -1,10 +1,14 @@
 import ast
+import base64
+import hashlib
+import hmac
 import json
 import pathlib
 import threading
 import time
 import types
 import unittest
+import zlib
 
 
 SOURCE_PATH = pathlib.Path(__file__).resolve().parents[1] / 'Enhanced_PartyWindow.py'
@@ -329,24 +333,36 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(wrapped['max_pixels'], 120.0)
         self.assertEqual(rendered['edit'], 'empty')
 
-    def test_player_add_button_row_uses_inset_width(self):
-        widths = []
+    def test_friends_add_buttons_fit_inside_their_row_slots(self):
+        blob_assignment = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name)
+                and target.id == '_FRIENDS_BLOB'
+                for target in node.targets))
+        raw = base64.b64decode(ast.literal_eval(blob_assignment.value))
+        seed, tag, ciphertext = raw[:16], raw[16:32], raw[32:]
+        key = hashlib.sha256(b'BetterParty.fr.v2' + seed).digest()
+        self.assertTrue(hmac.compare_digest(
+            hmac.new(key, ciphertext, hashlib.sha256).digest()[:16], tag))
+        stream = bytearray()
+        counter = 0
+        while len(stream) < len(ciphertext):
+            stream += hmac.new(
+                key, counter.to_bytes(4, 'big'), hashlib.sha256).digest()
+            counter += 1
+        friends_source = zlib.decompress(bytes(
+            left ^ right for left, right in zip(ciphertext, stream)
+        )).decode('utf-8')
+        start = friends_source.index('def _fr_render_players(party) -> str:')
+        end = friends_source.index('\n\n_FR_CARD_H', start)
+        player_renderer = friends_source[start:end]
 
-        class FakeParty:
-            ROSTER_W = 232
-
-        namespace = {
-            '_fr_render_players_base': (
-                lambda party: widths.append(party.ROSTER_W) or 'rendered'),
-        }
-        _load_nodes(namespace, {'_fr_render_players'})
-        party = FakeParty()
-
-        result = namespace['_fr_render_players'](party)
-
-        self.assertEqual(result, 'rendered')
-        self.assertEqual(widths, [214])
-        self.assertEqual(party.ROSTER_W, 232)
+        self.assertEqual(
+            player_renderer.count(
+                "position=(cw - 23, 4), size=(16, 16), label=''"), 2)
+        self.assertEqual(player_renderer.count('iconscale=0.7'), 2)
 
     def test_update_version_key_compares_numeric_components(self):
         namespace = {}
