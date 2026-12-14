@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.22 > 3.23 (fetch updates from the latest release asset)
-__version__ = 'v3.23'
+# Updated: 3.23 > 3.24 (verify live updater polling)
+__version__ = 'v3.24'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6095,7 +6095,7 @@ def _fr_check_update() -> None:
 
             request = _urlrequest.Request(
                 _FR_UPDATE_REPO,
-                headers={'User-Agent': 'EPW-Updater/3.23',
+                headers={'User-Agent': 'EPW-Updater/3.24',
                          'Cache-Control': 'no-cache'})
             with _urlrequest.urlopen(request, timeout=12) as response:
                 status = getattr(response, 'status', 200)
