@@ -444,6 +444,19 @@ class EPWRegressionTests(unittest.TestCase):
 
         self.assertTrue(disables_background)
 
+    def test_epw_windows_do_not_close_on_outside_click(self):
+        outside_click_calls = [
+            keyword.value
+            for node in ast.walk(SOURCE_TREE)
+            if isinstance(node, ast.Call)
+            for keyword in node.keywords
+            if keyword.arg == 'on_outside_click_call']
+
+        self.assertTrue(outside_click_calls)
+        self.assertTrue(all(
+            isinstance(value, ast.Constant) and value.value is None
+            for value in outside_click_calls))
+
     def test_local_mutes_persist_and_update_by_account_id(self):
         config = _FakeConfig()
         namespace = {

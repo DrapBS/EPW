@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.31 > 3.32 (testing build)
-__version__ = 'v3.32'
+# Updated: 3.32 > 3.33 (keep EPW windows open on outside clicks)
+__version__ = 'v3.33'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -1762,6 +1762,8 @@ class _EPWPopupMenuWindow(PopupWindow):
         super().__init__(
             position, size=(self._width, self._height), scale=scale,
             darken_behind=False, bg_color=bg)
+        bui.containerwidget(
+            edit=self.root_widget, on_outside_click_call=None)
         try:
             bui.containerwidget(edit=self.root_widget, background=False)
         except Exception:
@@ -2606,7 +2608,6 @@ def _options_choice(choice: str, party: Any = None) -> None:
 class _Overlay:
 
     def __init__(self, w: float, h: float, cards: List[Any],
-                 outside_close: bool = True,
                  use_texture: bool = False) -> None:
         ui = bui.app.ui_v1.uiscale
         scale = (1.3 if ui is bui.UIScale.SMALL else
@@ -2614,7 +2615,7 @@ class _Overlay:
         self._root = bui.containerwidget(
             size=(w, h), transition='in_scale',
             parent=bui.get_special_widget('overlay_stack'),
-            on_outside_click_call=self.close if outside_close else None,
+            on_outside_click_call=None,
             scale=scale, background=False)
         self._use_texture = bool(use_texture)
         self._cards: List[Tuple[_Card, str]] = [
@@ -3373,7 +3374,7 @@ class _TranslationSettingsWindow(_Overlay):
             (12, 158, w - 24, 78, 12, 'card'),
             (12, 72, w - 24, 78, 12, 'card'),
             (12, 10, w - 24, 54, 12, 'field'),
-        ], outside_close=True, use_texture=False)
+        ], use_texture=False)
 
         self.text('text', position=(w / 2, h - 36), size=(0, 0),
                   scale=0.98, text='TRANSLATION SETTINGS',
@@ -3646,7 +3647,6 @@ class ServerHubWindow:
         self._root = bui.containerwidget(
             size=(w, h), transition='in_scale',
             parent=bui.get_special_widget('overlay_stack'),
-            on_outside_click_call=self.close_with_sound,
             scale=self._scale, background=False,
             stack_offset=(0, -10) if ui is bui.UIScale.SMALL else (0, 0))
         party_obj = self._party_ref() if self._party_ref else None
@@ -4135,7 +4135,8 @@ class _PlayerCard:
         self._root = root = bui.containerwidget(
             size=(W, H), transition='in_scale',
             parent=bui.get_special_widget('overlay_stack'),
-            on_outside_click_call=self.close, scale=scale, background=False)
+            on_outside_click_call=None,
+            scale=scale, background=False)
         self._cards: List[Tuple[_Card, str]] = [
             (_Card(root, 0, 0, W, H, 16, bw=2.0, kind='body'), 'body'),
             (_Card(root, 12, H - 62, W - 24, 50, 12, kind='head'), 'head')]
@@ -4337,7 +4338,6 @@ class _TransSettingsWindow(bui.Window):
             size=(W, H),
             transition='in_scale',
             parent=bui.get_special_widget('overlay_stack'),
-            on_outside_click_call=self.close,
             scale=scale))
 
         root = self.get_root_widget()
@@ -4610,7 +4610,6 @@ class BetterPartyWindow(bui.Window):
                 size=(self._W, self._H),
                 transition='in_scale',
                 parent=bui.get_special_widget('overlay_stack'),
-                on_outside_click_call=bui.WeakCallStrict(self.close_with_sound),
                 scale_origin_stack_offset=origin,
                 scale=scale,
                 stack_offset=((0, -10) if ui is bui.UIScale.SMALL else (0, 0)),
@@ -5203,8 +5202,6 @@ class BetterPartyWindow(bui.Window):
                     text=_T('saved_none'), scale=0.6,
                     h_align='center', v_align='center',
                     color=(0.6, 0.6, 0.7))
-                bui.containerwidget(edit=pop,
-                                    on_outside_click_call=_close_pop)
                 return
 
             scroll = bui.scrollwidget(
@@ -5231,7 +5228,6 @@ class BetterPartyWindow(bui.Window):
                     color=(0.88, 0.92, 1.0), selectable=True,
                     on_activate_call=_send_saved)
 
-            bui.containerwidget(edit=pop, on_outside_click_call=_close_pop)
         except Exception:
             _print_exception('BetterParty: _open_saved_msgs error')
 
@@ -6334,9 +6330,7 @@ def _show_update_popup(msg: dict) -> None:
             transition='in_scale',
             scale=_popup_scale() * 0.85,
             color=C_BG,
-            stack_offset=(0.0, 30.0),
-            on_outside_click_call=lambda: bui.containerwidget(
-                edit=win, transition='out_scale'))
+            stack_offset=(0.0, 30.0))
 
         def _close():
             bui.containerwidget(edit=win, transition='out_scale')
