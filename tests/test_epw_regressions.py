@@ -4,10 +4,12 @@ import hashlib
 import hmac
 import json
 import pathlib
+import sys
 import threading
 import time
 import textwrap
 import types
+import traceback
 import unittest
 import zlib
 
@@ -385,6 +387,62 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(parent_for('_query'), '_root')
         self.assertEqual(parent_for('_scroll'), '_root')
         self.assertEqual(parent_for('_col'), '_scroll')
+
+    def test_exceptions_are_logged_with_the_active_error(self):
+        class CaptureLogger:
+            message = None
+            exception = None
+
+            def exception(self, message):
+                self.message = message
+                self.exception = sys.exc_info()[1]
+
+        logger = CaptureLogger()
+        namespace = {'_LOGGER': logger, 'traceback': traceback}
+        _load_nodes(namespace, {'_print_exception'})
+
+        try:
+            raise RuntimeError('diagnostic test')
+        except RuntimeError:
+            namespace['_print_exception']('Updater: test failure')
+
+        self.assertEqual(logger.message, 'Updater: test failure')
+        self.assertIsInstance(logger.exception, RuntimeError)
+        self.assertEqual(str(logger.exception), 'diagnostic test')
+
+    def test_plugin_diagnostics_use_no_bracketed_direct_prints(self):
+        trees = (SOURCE_TREE, ast.parse(_friends_source()))
+        direct_prints = [
+            node for tree in trees for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == 'print']
+
+        self.assertEqual(direct_prints, [])
+
+    def test_custom_popup_disables_the_native_backing(self):
+        popup_class = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.ClassDef)
+            and node.name == '_EPWPopupMenuWindow')
+        init = next(
+            node for node in popup_class.body
+            if isinstance(node, ast.FunctionDef) and node.name == '__init__')
+        disables_background = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == 'containerwidget'
+            and any(keyword.arg == 'edit'
+                    and isinstance(keyword.value, ast.Attribute)
+                    and keyword.value.attr == 'root_widget'
+                    for keyword in node.keywords)
+            and any(keyword.arg == 'background'
+                    and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value is False
+                    for keyword in node.keywords)
+            for node in ast.walk(init))
+
+        self.assertTrue(disables_background)
 
     def test_local_mutes_persist_and_update_by_account_id(self):
         config = _FakeConfig()
