@@ -522,6 +522,32 @@ class EPWRegressionTests(unittest.TestCase):
 
         self.assertEqual(close_calls, [True])
 
+    def test_overlay_menu_scale_fits_mobile_height(self):
+        small, medium = object(), object()
+        root_options = []
+        namespace = {
+            'bui': types.SimpleNamespace(
+                app=types.SimpleNamespace(
+                    ui_v1=types.SimpleNamespace(uiscale=small)),
+                UIScale=types.SimpleNamespace(SMALL=small, MEDIUM=medium),
+                containerwidget=lambda **kwargs: (
+                    root_options.append(kwargs) or object()),
+                get_special_widget=lambda _name: object(),
+                WeakCallStrict=lambda callback: callback,
+                AppTimer=lambda *args, **kwargs: object()),
+            '_Card': lambda *args, **kwargs: object(),
+            '_palette': lambda _color: {},
+            '_UI_COLOR': [(0.2, 0.3, 0.4)],
+        }
+        _load_method(namespace, '_Overlay', '__init__')
+        overlay = types.SimpleNamespace(
+            _paint=lambda: None, _tick=lambda: None, close=lambda: None)
+
+        namespace['__init__'](overlay, 560, 500, [])
+
+        self.assertEqual(root_options[0]['scale'], 1.3)
+        self.assertLessEqual(500 * root_options[0]['scale'], 720)
+
     def test_update_version_key_compares_numeric_components(self):
         namespace = {}
         _load_nodes(namespace, {'_epw_version_key'})
