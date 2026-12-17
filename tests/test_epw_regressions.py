@@ -31,6 +31,19 @@ def _load_nodes(namespace, names, include_disconnect_state=False):
     exec(compile(module, str(SOURCE_PATH), 'exec'), namespace)
 
 
+def _load_method(namespace, class_name, method_name):
+    class_node = next(
+        node for node in SOURCE_TREE.body
+        if isinstance(node, ast.ClassDef) and node.name == class_name)
+    method = next(
+        node for node in class_node.body
+        if isinstance(node, ast.FunctionDef) and node.name == method_name)
+    module = ast.Module(
+        body=[FUTURE_ANNOTATIONS, method], type_ignores=[])
+    ast.fix_missing_locations(module)
+    exec(compile(module, str(SOURCE_PATH), 'exec'), namespace)
+
+
 def _friends_source():
     blob_assignment = next(
         node for node in SOURCE_TREE.body
@@ -421,6 +434,93 @@ class EPWRegressionTests(unittest.TestCase):
         button_calls[0]['on_activate_call']()
         self.assertEqual(
             requests, [(party, 'TargetAccount', 'Panda', False)])
+
+    def test_friends_polling_skips_closing_or_deleted_party_widgets(self):
+        friends_tree = ast.parse(_friends_source())
+        names = {'_fr_party_alive', '_fr_render', '_fr_party_tick'}
+        nodes = [
+            node for node in friends_tree.body
+            if isinstance(node, ast.FunctionDef) and node.name in names]
+        namespace = {
+            '_FR': types.SimpleNamespace(party=None),
+            '_fr_sig': lambda _party: self.fail(
+                'renderer read state for a dead window'),
+            '_print_exception': lambda _message: self.fail(
+                'dead window should not enter renderer'),
+        }
+        module = ast.Module(
+            body=[FUTURE_ANNOTATIONS, *nodes], type_ignores=[])
+        ast.fix_missing_locations(module)
+        exec(compile(module, '<friends lifecycle>', 'exec'), namespace)
+
+        class FakeWidget:
+            def __init__(self, exists):
+                self._exists = exists
+
+            def exists(self):
+                return self._exists
+
+        parties = [
+            types.SimpleNamespace(_closing=True),
+            types.SimpleNamespace(
+                _closing=False,
+                _root_widget=FakeWidget(False),
+                _rcol=FakeWidget(True)),
+        ]
+        for party in parties:
+            namespace['_fr_render'](party)
+            namespace['_fr_party_tick'](party)
+
+    def test_party_window_close_does_not_read_deleted_root_state(self):
+        class DeletedRoot:
+            def __init__(self):
+                self.transitioning_out_reads = 0
+
+            def exists(self):
+                return False
+
+            @property
+            def transitioning_out(self):
+                self.transitioning_out_reads += 1
+                return False
+
+        deleted_root = DeletedRoot()
+        window = types.SimpleNamespace(
+            _closing=False,
+            _menu_popup=None,
+            _accent_btns=[],
+            _update_timer=object(),
+            _fx_timer=object(),
+            _root_widget=deleted_root)
+        container_edits = []
+        namespace = {
+            '_FR': types.SimpleNamespace(party=None),
+            '_ACTIVE_PARTY_WINDOW': window,
+            '_surface_button_forget': lambda _button: None,
+            '_tex_forget_parent': lambda _parent: None,
+            'bui': types.SimpleNamespace(
+                containerwidget=lambda **kwargs: container_edits.append(kwargs)),
+        }
+        _load_method(namespace, 'BetterPartyWindow', 'close')
+
+        namespace['close'](window)
+
+        self.assertTrue(window._closing)
+        self.assertIsNone(namespace['_ACTIVE_PARTY_WINDOW'])
+        self.assertEqual(deleted_root.transitioning_out_reads, 0)
+        self.assertEqual(container_edits, [])
+
+    def test_party_window_tick_releases_window_after_root_deletion(self):
+        close_calls = []
+        window = types.SimpleNamespace(
+            _root_widget=types.SimpleNamespace(exists=lambda: False),
+            close=lambda: close_calls.append(True))
+        namespace = {}
+        _load_method(namespace, 'BetterPartyWindow', '_tick')
+
+        namespace['_tick'](window)
+
+        self.assertEqual(close_calls, [True])
 
     def test_update_version_key_compares_numeric_components(self):
         namespace = {}
