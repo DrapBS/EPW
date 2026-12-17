@@ -6,6 +6,7 @@ import json
 import pathlib
 import threading
 import time
+import textwrap
 import types
 import unittest
 import zlib
@@ -325,6 +326,65 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertTrue(is_muted('Alice', 'account-123', records))
         self.assertFalse(is_muted('Alice', 'account-789', records))
         self.assertTrue(is_muted('Bob', '', records))
+
+    def test_chat_search_compact_layout_stacks_actions(self):
+        namespace = {'textwrap': textwrap}
+        _load_nodes(
+            namespace,
+            {'_chat_search_layout', '_chat_search_result_display'})
+
+        actions, count, scroll = namespace['_chat_search_layout'](560, True)
+
+        self.assertEqual(len(actions), 3)
+        self.assertEqual({action[0] for action in actions}, {22})
+        self.assertEqual({action[2] for action in actions}, {516})
+        self.assertEqual(len({action[1] for action in actions}), 3)
+        self.assertLessEqual(scroll[1] + scroll[3], count[1])
+        self.assertLessEqual(count[1] + count[3], actions[2][1])
+        self.assertEqual(
+            {action[1] for action in
+             namespace['_chat_search_layout'](560, False)[0]},
+            {240})
+
+        message = 'contract expires soon ' * 8
+        display, height = namespace['_chat_search_result_display'](
+            'SAVED', message)
+        lines = display.splitlines()
+        self.assertGreater(len(lines), 1)
+        self.assertEqual(display.split(), f'[SAVED] {message}'.split())
+        self.assertTrue(all(len(line) <= 68 for line in lines))
+        self.assertEqual(height, max(34.0, 20.0 * len(lines)))
+
+    def test_chat_search_fields_stay_fixed_above_results_scroll(self):
+        search_class = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.ClassDef)
+            and node.name == '_ChatSearchWindow')
+        init = next(
+            node for node in search_class.body
+            if isinstance(node, ast.FunctionDef) and node.name == '__init__')
+        assignments = {
+            target.attr: node.value
+            for node in ast.walk(init)
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Attribute)
+            and isinstance(target.value, ast.Name)
+            and target.value.id == 'self'
+        }
+
+        def parent_for(attr):
+            call = assignments[attr]
+            return next(
+                keyword.value.attr for keyword in call.keywords
+                if keyword.arg == 'parent'
+                and isinstance(keyword.value, ast.Attribute)
+                and isinstance(keyword.value.value, ast.Name)
+                and keyword.value.value.id == 'self')
+
+        self.assertEqual(parent_for('_query'), '_root')
+        self.assertEqual(parent_for('_scroll'), '_root')
+        self.assertEqual(parent_for('_col'), '_scroll')
 
     def test_local_mutes_persist_and_update_by_account_id(self):
         config = _FakeConfig()

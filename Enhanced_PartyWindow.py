@@ -58,8 +58,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.28 > 3.29 (fit overlay menus on small mobile screens)
-__version__ = 'v3.29'
+# Updated: 3.29 > 3.30 (responsive chat search controls and wrapped results)
+__version__ = 'v3.30'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2301,6 +2301,32 @@ def _search_chat_entries(recent: List[str], saved: List[str],
     return matches
 
 
+def _chat_search_layout(width: float, compact: bool):
+    if compact:
+        return (
+            ((22, 256, width - 44, 34),
+             (22, 216, width - 44, 34),
+             (22, 176, width - 44, 34)),
+            (30, 154, width - 60, 18),
+            (22, 18, width - 44, 122),
+        )
+    return (
+        ((22, 240, 142, 38),
+         (178, 240, 122, 38),
+         (314, 240, 224, 38)),
+        (30, 222, width - 60, 18),
+        (22, 18, width - 44, 190),
+    )
+
+
+def _chat_search_result_display(label: str, message: str
+                                ) -> Tuple[str, float]:
+    text = f'[{label}] {message}'
+    lines = textwrap.wrap(
+        text, width=68, break_long_words=True, break_on_hyphens=True)
+    return '\n'.join(lines), max(34.0, 20.0 * len(lines))
+
+
 def _validate_settings_backup(payload: Any
                               ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     if (not isinstance(payload, dict)
@@ -2839,21 +2865,24 @@ class _ChatSearchWindow(_Overlay):
         except TypeError:
             bui.textwidget(edit=self._query,
                            on_return_press_call=self._search)
-        self.button(position=(22, 240), size=(142, 38),
+        compact = bui.app.ui_v1.uiscale is bui.UIScale.SMALL
+        actions, count_rect, scroll_rect = _chat_search_layout(w, compact)
+        self.button(position=actions[0][:2], size=actions[0][2:],
                     label=_T('chat_search_go'),
                     on_activate_call=self._search)
-        self.button(position=(178, 240), size=(122, 38),
+        self.button(position=actions[1][:2], size=actions[1][2:],
                     label=_T('chat_search_clear'),
                     on_activate_call=self._clear)
-        self.button(position=(314, 240), size=(224, 38),
+        self.button(position=actions[2][:2], size=actions[2][2:],
                     label=_T('chat_search_mutes'),
                     on_activate_call=self._open_mutes,
                     _button_style='neutral')
         self._count = self.text(
-            'light', position=(30, 222), size=(w - 60, 18),
+            'light', position=count_rect[:2], size=count_rect[2:],
             scale=0.48, text='', h_align='center', v_align='center')
         self._scroll = bui.scrollwidget(
-            parent=self._root, position=(22, 18), size=(w - 44, 190),
+            parent=self._root, position=scroll_rect[:2],
+            size=scroll_rect[2:],
             border_opacity=0.0, color=self._pal['accent'])
         self._col = bui.columnwidget(
             parent=self._scroll, border=0, margin=0)
@@ -2973,10 +3002,11 @@ class _ChatSearchWindow(_Overlay):
         for source, message, _sender in shown:
             label = (_T('chat_search_recent') if source == 'recent'
                      else _T('chat_search_saved'))
+            display, row_height = _chat_search_result_display(label, message)
             row = bui.textwidget(
                 parent=self._col, h_align='left', v_align='center',
-                scale=0.52, size=(480, 34),
-                text=f'[{label}] {message}', selectable=True,
+                scale=0.52, size=(480, row_height),
+                text=display, selectable=True,
                 maxwidth=480 / 0.52, shadow=0.2, flatness=1.0,
                 color=(0.88, 0.92, 1.0))
             self._result_rows.append(row)
