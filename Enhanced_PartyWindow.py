@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.34 > 3.35 (Print exception details to the game console)
-__version__ = 'v3.35'
+# Updated: 3.35 > 3.36 (Initialize visible cross-platform diagnostics)
+__version__ = 'v3.36'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -118,7 +118,8 @@ def _ensure_error_file_handler() -> None:
            for handler in _LOGGER.handlers):
         return
     try:
-        log_dir = babase.app.env.python_directory_user
+        log_dir = (babase.app.env.python_directory_user
+                   or os.path.dirname(os.path.abspath(__file__)))
         handler = RotatingFileHandler(
             os.path.join(log_dir, 'Enhanced_PartyWindow.log'),
             maxBytes=512 * 1024, backupCount=2, encoding='utf-8')
@@ -127,10 +128,22 @@ def _ensure_error_file_handler() -> None:
             '%(asctime)s %(levelname)s %(name)s: %(message)s'))
         handler._epw_error_file = True
         _LOGGER.addHandler(handler)
+        handler.stream.write(
+            f'{time.strftime("%Y-%m-%d %H:%M:%S")} '
+            f'EPW: {__version__} diagnostics active\n')
+        handler.flush()
+        try:
+            sys.stdout.write(f'EPW: {__version__} diagnostics active\n')
+            sys.stdout.flush()
+        except Exception:
+            pass
     except Exception:
         _LOGGER.warning(
             'EPW: could not enable the persistent error log',
             exc_info=True)
+
+
+_ensure_error_file_handler()
 
 
 def _print_exception(msg: str = '') -> None:

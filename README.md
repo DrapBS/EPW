@@ -8,7 +8,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-<img src="https://img.shields.io/badge/VERSION-v3.35-00c8e8?style=for-the-badge" alt="Version 3.35">
+<img src="https://img.shields.io/badge/VERSION-v3.36-00c8e8?style=for-the-badge" alt="Version 3.36">
 <img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
 <img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
 <img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
@@ -115,7 +115,7 @@ To enable release announcements, add a repository Actions secret named `DISCORD_
 - Confirm that `Enhanced_PartyWindow.py` is inside the correct `mods` directory.
 - Check that the file was downloaded completely and has the correct `.py` extension.
 - Reload the mods or restart BombSquad after replacing the file.
-- EPW writes failures and updater diagnostics to the game console and to a rotating `Enhanced_PartyWindow.log` in the user Python/mods directory; include either log when reporting a problem.
+- EPW writes a startup confirmation and failures to the game log and to a rotating `Enhanced_PartyWindow.log` in the user Python/mods directory; include either log when reporting a problem. Windows GUI builds do not have a visible terminal, so check the in-game log or this file instead.
 
 ## Credits
 

@@ -431,6 +431,7 @@ class EPWRegressionTests(unittest.TestCase):
                 logger.removeHandler(handler)
                 handler.close()
             namespace = {
+                '__version__': 'v3.36',
                 '_LOGGER': logger,
                 'babase': types.SimpleNamespace(
                     app=types.SimpleNamespace(
@@ -440,6 +441,7 @@ class EPWRegressionTests(unittest.TestCase):
                 'os': os,
                 'RotatingFileHandler': RotatingFileHandler,
                 'sys': types.SimpleNamespace(stdout=io.StringIO()),
+                'time': time,
                 'traceback': traceback,
             }
             _load_nodes(namespace, {
@@ -456,6 +458,10 @@ class EPWRegressionTests(unittest.TestCase):
                 content = log_path.read_text(encoding='utf-8')
                 self.assertIn('EPW file test', content)
                 self.assertIn('RuntimeError: file diagnostic test', content)
+                self.assertIn('EPW: v3.36 diagnostics active', content)
+                self.assertIn(
+                    'EPW: v3.36 diagnostics active',
+                    namespace['sys'].stdout.getvalue())
             finally:
                 for handler in list(logger.handlers):
                     logger.removeHandler(handler)
