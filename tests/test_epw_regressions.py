@@ -471,7 +471,7 @@ class EPWRegressionTests(unittest.TestCase):
                 logger.removeHandler(handler)
                 handler.close()
             namespace = {
-                '__version__': 'v3.39',
+                '__version__': 'v3.40',
                 '_LOGGER': logger,
                 'babase': types.SimpleNamespace(
                     app=types.SimpleNamespace(
@@ -498,9 +498,9 @@ class EPWRegressionTests(unittest.TestCase):
                 content = log_path.read_text(encoding='utf-8')
                 self.assertIn('EPW file test', content)
                 self.assertIn('RuntimeError: file diagnostic test', content)
-                self.assertIn('EPW: v3.39 diagnostics active', content)
+                self.assertIn('EPW: v3.40 diagnostics active', content)
                 self.assertIn(
-                    'EPW: v3.39 diagnostics active',
+                    'EPW: v3.40 diagnostics active',
                     namespace['sys'].stdout.getvalue())
             finally:
                 for handler in list(logger.handlers):
@@ -942,9 +942,13 @@ class EPWRegressionTests(unittest.TestCase):
             _fx_timer=object(),
             _root_widget=root)
         logs = []
+        fail = [True]
+        edits = []
 
-        def fail_transition(**_kwargs):
-            raise RuntimeError('desktop widget transition failed')
+        def transition(**kwargs):
+            edits.append(kwargs)
+            if fail[0]:
+                raise RuntimeError('desktop widget transition failed')
 
         namespace = {
             '_FR': types.SimpleNamespace(party=None),
@@ -952,15 +956,46 @@ class EPWRegressionTests(unittest.TestCase):
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             '_print_exception': logs.append,
-            'bui': types.SimpleNamespace(containerwidget=fail_transition),
+            'bui': types.SimpleNamespace(containerwidget=transition),
         }
         _load_method(namespace, 'BetterPartyWindow', 'close')
 
         namespace['close'](window)
 
         self.assertEqual(logs, ['BetterParty: close transition failed'])
+        self.assertFalse(window._closing)
+        self.assertIs(namespace['_ACTIVE_PARTY_WINDOW'], window)
+
+        fail[0] = False
+        namespace['close'](window)
         self.assertTrue(window._closing)
         self.assertIsNone(namespace['_ACTIVE_PARTY_WINDOW'])
+        self.assertEqual(len(edits), 2)
+
+    def test_party_close_control_uses_native_button_activation(self):
+        party_class = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.ClassDef)
+            and node.name == 'BetterPartyWindow')
+        build = next(
+            node for node in party_class.body
+            if isinstance(node, ast.FunctionDef) and node.name == '_build')
+        close_assignment = next(
+            node for node in ast.walk(build)
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Attribute)
+                    and target.attr == '_close_btn'
+                    for target in node.targets))
+        call = close_assignment.value
+        self.assertIsInstance(call, ast.Call)
+        self.assertIsInstance(call.func, ast.Attribute)
+        self.assertEqual(call.func.attr, 'buttonwidget')
+        callback = next(
+            keyword.value for keyword in call.keywords
+            if keyword.arg == 'on_activate_call')
+        self.assertIsInstance(callback, ast.Call)
+        self.assertIsInstance(callback.func, ast.Attribute)
+        self.assertEqual(callback.func.attr, 'WeakCallStrict')
 
     def test_party_window_tick_releases_window_after_root_deletion(self):
         close_calls = []

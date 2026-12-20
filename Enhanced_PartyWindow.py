@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.38 > 3.39 (Make desktop window close failures visible)
-__version__ = 'v3.39'
+# Updated: 3.39 > 3.40 (Use native close control and preserve retries)
+__version__ = 'v3.40'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -4720,11 +4720,12 @@ class BetterPartyWindow(bui.Window):
         self._skin.recolor(self._color)
         pal = self._skin.pal
 
-        self._close_btn = _make_surface_button(
-            root, (P + 6, hy + 7), (40, 40),
+        self._close_btn = bui.buttonwidget(
+            parent=root, position=(P + 6, hy + 7), size=(40, 40),
             label=_special_char(bui.SpecialChar.CLOSE),
+            button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=self.close)
+            on_activate_call=bui.WeakCallStrict(self.close))
         bui.containerwidget(edit=root,
                             on_cancel_call=bui.WeakCallStrict(self.close_with_sound))
         self._spark_x0 = P + 6 + 40 + 12
@@ -5974,6 +5975,17 @@ class BetterPartyWindow(bui.Window):
         global _ACTIVE_PARTY_WINDOW
         if self._closing:
             return
+        root = self._root_widget
+        if root is not None:
+            try:
+                if root.exists():
+                    # Start the root transition before releasing the callbacks
+                    # needed to retry if the desktop widget edit is rejected.
+                    bui.containerwidget(edit=root, transition='out_scale')
+            except Exception:
+                _print_exception('BetterParty: close transition failed')
+                return
+
         self._closing = True
         if self._menu_popup is not None:
             try:
@@ -6009,19 +6021,11 @@ class BetterPartyWindow(bui.Window):
         self._update_timer = None
         self._fx_timer = None
 
-        root = self._root_widget
         if root is not None:
             try:
                 _tex_forget_parent(root)
             except Exception:
                 _print_exception('BetterParty: releasing window textures failed')
-            try:
-                if root.exists():
-                    # Do not query transitioning_out here: it can raise for a
-                    # live-but-transitioning widget on some desktop builds.
-                    bui.containerwidget(edit=root, transition='out_scale')
-            except Exception:
-                _print_exception('BetterParty: close transition failed')
 
     def close_with_sound(self) -> None:
         if self._closing:
