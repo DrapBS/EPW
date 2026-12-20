@@ -2,6 +2,7 @@ import ast
 import base64
 import hashlib
 import hmac
+import io
 import json
 import logging
 import os
@@ -402,9 +403,11 @@ class EPWRegressionTests(unittest.TestCase):
                 self.exception = sys.exc_info()[1]
 
         logger = CaptureLogger()
+        output = io.StringIO()
         namespace = {
             '_LOGGER': logger,
             '_ensure_error_file_handler': lambda: None,
+            'sys': types.SimpleNamespace(stdout=output),
             'traceback': traceback,
         }
         _load_nodes(namespace, {'_print_exception'})
@@ -417,6 +420,8 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(logger.message, 'Updater: test failure')
         self.assertIsInstance(logger.exception, RuntimeError)
         self.assertEqual(str(logger.exception), 'diagnostic test')
+        self.assertIn('ERROR EPW: Updater: test failure', output.getvalue())
+        self.assertIn('RuntimeError: diagnostic test', output.getvalue())
 
     def test_exceptions_write_a_rotating_file_in_user_mods_directory(self):
         with tempfile.TemporaryDirectory() as log_dir:
@@ -434,6 +439,7 @@ class EPWRegressionTests(unittest.TestCase):
                 'logging': logging,
                 'os': os,
                 'RotatingFileHandler': RotatingFileHandler,
+                'sys': types.SimpleNamespace(stdout=io.StringIO()),
                 'traceback': traceback,
             }
             _load_nodes(namespace, {

@@ -10,6 +10,7 @@ import math
 import os
 import random
 import socket
+import sys
 import textwrap
 import threading
 import time
@@ -60,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.33 > 3.34 (Friends overlay compatibility; persistent PC diagnostics)
-__version__ = 'v3.34'
+# Updated: 3.34 > 3.35 (Print exception details to the game console)
+__version__ = 'v3.35'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -136,6 +137,15 @@ def _print_exception(msg: str = '') -> None:
     try:
         _ensure_error_file_handler()
         _LOGGER.exception(msg or 'Unhandled exception')
+    except Exception:
+        traceback.print_exc()
+    try:
+        detail = traceback.format_exc()
+        sys.stdout.write(f'ERROR EPW: {msg or "Unhandled exception"}\n')
+        sys.stdout.write(detail)
+        if not detail.endswith('\n'):
+            sys.stdout.write('\n')
+        sys.stdout.flush()
     except Exception:
         traceback.print_exc()
 
