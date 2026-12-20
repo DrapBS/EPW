@@ -471,7 +471,7 @@ class EPWRegressionTests(unittest.TestCase):
                 logger.removeHandler(handler)
                 handler.close()
             namespace = {
-                '__version__': 'v3.38',
+                '__version__': 'v3.39',
                 '_LOGGER': logger,
                 'babase': types.SimpleNamespace(
                     app=types.SimpleNamespace(
@@ -498,9 +498,9 @@ class EPWRegressionTests(unittest.TestCase):
                 content = log_path.read_text(encoding='utf-8')
                 self.assertIn('EPW file test', content)
                 self.assertIn('RuntimeError: file diagnostic test', content)
-                self.assertIn('EPW: v3.38 diagnostics active', content)
+                self.assertIn('EPW: v3.39 diagnostics active', content)
                 self.assertIn(
-                    'EPW: v3.38 diagnostics active',
+                    'EPW: v3.39 diagnostics active',
                     namespace['sys'].stdout.getvalue())
             finally:
                 for handler in list(logger.handlers):
@@ -896,6 +896,71 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertIsNone(namespace['_ACTIVE_PARTY_WINDOW'])
         self.assertEqual(deleted_root.transitioning_out_reads, 0)
         self.assertEqual(container_edits, [])
+
+    def test_party_window_close_transitions_without_transitioning_out_query(self):
+        class TransitioningRoot:
+            def exists(self):
+                return True
+
+            @property
+            def transitioning_out(self):
+                raise AssertionError('must not query transitioning_out')
+
+        window = types.SimpleNamespace(
+            _closing=False,
+            _menu_popup=None,
+            _accent_btns=[],
+            _update_timer=object(),
+            _fx_timer=object(),
+            _root_widget=TransitioningRoot())
+        edits = []
+        logs = []
+        namespace = {
+            '_FR': types.SimpleNamespace(party=None),
+            '_ACTIVE_PARTY_WINDOW': window,
+            '_surface_button_forget': lambda _button: None,
+            '_tex_forget_parent': lambda _parent: None,
+            '_print_exception': logs.append,
+            'bui': types.SimpleNamespace(
+                containerwidget=lambda **kwargs: edits.append(kwargs)),
+        }
+        _load_method(namespace, 'BetterPartyWindow', 'close')
+
+        namespace['close'](window)
+
+        self.assertEqual(
+            edits, [{'edit': window._root_widget, 'transition': 'out_scale'}])
+        self.assertEqual(logs, [])
+
+    def test_party_window_close_logs_transition_failure(self):
+        root = types.SimpleNamespace(exists=lambda: True)
+        window = types.SimpleNamespace(
+            _closing=False,
+            _menu_popup=None,
+            _accent_btns=[],
+            _update_timer=object(),
+            _fx_timer=object(),
+            _root_widget=root)
+        logs = []
+
+        def fail_transition(**_kwargs):
+            raise RuntimeError('desktop widget transition failed')
+
+        namespace = {
+            '_FR': types.SimpleNamespace(party=None),
+            '_ACTIVE_PARTY_WINDOW': window,
+            '_surface_button_forget': lambda _button: None,
+            '_tex_forget_parent': lambda _parent: None,
+            '_print_exception': logs.append,
+            'bui': types.SimpleNamespace(containerwidget=fail_transition),
+        }
+        _load_method(namespace, 'BetterPartyWindow', 'close')
+
+        namespace['close'](window)
+
+        self.assertEqual(logs, ['BetterParty: close transition failed'])
+        self.assertTrue(window._closing)
+        self.assertIsNone(namespace['_ACTIVE_PARTY_WINDOW'])
 
     def test_party_window_tick_releases_window_after_root_deletion(self):
         close_calls = []
