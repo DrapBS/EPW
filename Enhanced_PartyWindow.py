@@ -7,6 +7,7 @@ import colorsys
 import json
 import logging
 import math
+import os
 import random
 import socket
 import textwrap
@@ -15,6 +16,7 @@ import time
 import traceback
 import weakref
 from collections import deque
+from logging.handlers import RotatingFileHandler
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import babase
@@ -58,8 +60,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.32 > 3.33 (keep EPW windows open on outside clicks)
-__version__ = 'v3.33'
+# Updated: 3.33 > 3.34 (Friends overlay compatibility; persistent PC diagnostics)
+__version__ = 'v3.34'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -110,8 +112,29 @@ def _special_char(sc) -> str:
 _LOGGER = logging.getLogger('EPW')
 
 
+def _ensure_error_file_handler() -> None:
+    if any(getattr(handler, '_epw_error_file', False)
+           for handler in _LOGGER.handlers):
+        return
+    try:
+        log_dir = babase.app.env.python_directory_user
+        handler = RotatingFileHandler(
+            os.path.join(log_dir, 'Enhanced_PartyWindow.log'),
+            maxBytes=512 * 1024, backupCount=2, encoding='utf-8')
+        handler.setLevel(logging.ERROR)
+        handler.setFormatter(logging.Formatter(
+            '%(asctime)s %(levelname)s %(name)s: %(message)s'))
+        handler._epw_error_file = True
+        _LOGGER.addHandler(handler)
+    except Exception:
+        _LOGGER.warning(
+            'EPW: could not enable the persistent error log',
+            exc_info=True)
+
+
 def _print_exception(msg: str = '') -> None:
     try:
+        _ensure_error_file_handler()
         _LOGGER.exception(msg or 'Unhandled exception')
     except Exception:
         traceback.print_exc()
@@ -2608,7 +2631,9 @@ def _options_choice(choice: str, party: Any = None) -> None:
 class _Overlay:
 
     def __init__(self, w: float, h: float, cards: List[Any],
+                 outside_close: bool = False,
                  use_texture: bool = False) -> None:
+        del outside_close
         ui = bui.app.ui_v1.uiscale
         scale = (1.3 if ui is bui.UIScale.SMALL else
                  1.3 if ui is bui.UIScale.MEDIUM else 1.0)

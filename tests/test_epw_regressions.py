@@ -3,8 +3,11 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
+import os
 import pathlib
 import sys
+import tempfile
 import threading
 import time
 import textwrap
@@ -12,6 +15,7 @@ import types
 import traceback
 import unittest
 import zlib
+from logging.handlers import RotatingFileHandler
 
 
 SOURCE_PATH = pathlib.Path(__file__).resolve().parents[1] / 'Enhanced_PartyWindow.py'
@@ -398,7 +402,11 @@ class EPWRegressionTests(unittest.TestCase):
                 self.exception = sys.exc_info()[1]
 
         logger = CaptureLogger()
-        namespace = {'_LOGGER': logger, 'traceback': traceback}
+        namespace = {
+            '_LOGGER': logger,
+            '_ensure_error_file_handler': lambda: None,
+            'traceback': traceback,
+        }
         _load_nodes(namespace, {'_print_exception'})
 
         try:
@@ -409,6 +417,45 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(logger.message, 'Updater: test failure')
         self.assertIsInstance(logger.exception, RuntimeError)
         self.assertEqual(str(logger.exception), 'diagnostic test')
+
+    def test_exceptions_write_a_rotating_file_in_user_mods_directory(self):
+        with tempfile.TemporaryDirectory() as log_dir:
+            logger = logging.getLogger('EPW-regression-file-log')
+            old_handlers = list(logger.handlers)
+            for handler in old_handlers:
+                logger.removeHandler(handler)
+                handler.close()
+            namespace = {
+                '_LOGGER': logger,
+                'babase': types.SimpleNamespace(
+                    app=types.SimpleNamespace(
+                        env=types.SimpleNamespace(
+                            python_directory_user=log_dir))),
+                'logging': logging,
+                'os': os,
+                'RotatingFileHandler': RotatingFileHandler,
+                'traceback': traceback,
+            }
+            _load_nodes(namespace, {
+                '_ensure_error_file_handler', '_print_exception'})
+
+            try:
+                try:
+                    raise RuntimeError('file diagnostic test')
+                except RuntimeError:
+                    namespace['_print_exception']('EPW file test')
+
+                log_path = pathlib.Path(
+                    log_dir, 'Enhanced_PartyWindow.log')
+                content = log_path.read_text(encoding='utf-8')
+                self.assertIn('EPW file test', content)
+                self.assertIn('RuntimeError: file diagnostic test', content)
+            finally:
+                for handler in list(logger.handlers):
+                    logger.removeHandler(handler)
+                    handler.close()
+                for handler in old_handlers:
+                    logger.addHandler(handler)
 
     def test_plugin_diagnostics_use_no_bracketed_direct_prints(self):
         trees = (SOURCE_TREE, ast.parse(_friends_source()))
@@ -674,9 +721,11 @@ class EPWRegressionTests(unittest.TestCase):
         overlay = types.SimpleNamespace(
             _paint=lambda: None, _tick=lambda: None, close=lambda: None)
 
-        namespace['__init__'](overlay, 560, 500, [])
+        namespace['__init__'](
+            overlay, 560, 500, [], outside_close=True)
 
         self.assertEqual(root_options[0]['scale'], 1.3)
+        self.assertIsNone(root_options[0]['on_outside_click_call'])
         self.assertLessEqual(500 * root_options[0]['scale'], 720)
 
     def test_update_version_key_compares_numeric_components(self):
