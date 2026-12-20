@@ -1,5 +1,6 @@
 import ast
 import base64
+import gc
 import hashlib
 import hmac
 import io
@@ -15,6 +16,7 @@ import textwrap
 import types
 import traceback
 import unittest
+import weakref
 import zlib
 from logging.handlers import RotatingFileHandler
 
@@ -50,6 +52,44 @@ def _load_method(namespace, class_name, method_name):
         body=[FUTURE_ANNOTATIONS, method], type_ignores=[])
     ast.fix_missing_locations(module)
     exec(compile(module, str(SOURCE_PATH), 'exec'), namespace)
+
+
+def _load_friend_nodes(namespace, names):
+    friends_tree = ast.parse(_friends_source())
+    nodes = [
+        node for node in friends_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in names]
+    module = ast.Module(
+        body=[FUTURE_ANNOTATIONS, *nodes], type_ignores=[])
+    ast.fix_missing_locations(module)
+    exec(compile(module, '<friends regression>', 'exec'), namespace)
+
+
+def _load_friend_method(namespace, class_name, method_name):
+    friends_tree = ast.parse(_friends_source())
+    class_node = next(
+        node for node in friends_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == class_name)
+    method = next(
+        node for node in class_node.body
+        if isinstance(node, ast.FunctionDef) and node.name == method_name)
+    module = ast.Module(
+        body=[FUTURE_ANNOTATIONS, method], type_ignores=[])
+    ast.fix_missing_locations(module)
+    exec(compile(module, '<friends regression>', 'exec'), namespace)
+
+
+def _load_friend_class_methods(namespace, class_name, method_names):
+    friends_tree = ast.parse(_friends_source())
+    class_node = next(
+        node for node in friends_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == class_name)
+    methods = [
+        node for node in class_node.body
+        if isinstance(node, ast.FunctionDef) and node.name in method_names]
+    module = ast.Module(body=[FUTURE_ANNOTATIONS, *methods], type_ignores=[])
+    ast.fix_missing_locations(module)
+    exec(compile(module, '<friends regression>', 'exec'), namespace)
 
 
 def _friends_source():
@@ -431,7 +471,7 @@ class EPWRegressionTests(unittest.TestCase):
                 logger.removeHandler(handler)
                 handler.close()
             namespace = {
-                '__version__': 'v3.36',
+                '__version__': 'v3.38',
                 '_LOGGER': logger,
                 'babase': types.SimpleNamespace(
                     app=types.SimpleNamespace(
@@ -458,9 +498,9 @@ class EPWRegressionTests(unittest.TestCase):
                 content = log_path.read_text(encoding='utf-8')
                 self.assertIn('EPW file test', content)
                 self.assertIn('RuntimeError: file diagnostic test', content)
-                self.assertIn('EPW: v3.36 diagnostics active', content)
+                self.assertIn('EPW: v3.38 diagnostics active', content)
                 self.assertIn(
-                    'EPW: v3.36 diagnostics active',
+                    'EPW: v3.38 diagnostics active',
                     namespace['sys'].stdout.getvalue())
             finally:
                 for handler in list(logger.handlers):
@@ -660,6 +700,163 @@ class EPWRegressionTests(unittest.TestCase):
         for party in parties:
             namespace['_fr_render'](party)
             namespace['_fr_party_tick'](party)
+
+    def test_friend_request_cancel_waits_for_server_and_reports_failure(self):
+        requests = []
+        logs = []
+        alerts = []
+        refreshes = []
+        completions = []
+        sounds = []
+        ui_refreshes = []
+
+        class CaptureLogger:
+            def error(self, *args):
+                logs.append(args)
+
+        state = types.SimpleNamespace(
+            sent={'friend-key'},
+            requests=[{'key': 'friend-key'}],
+            rpc=lambda op, data, callback: (
+                requests.append((op, data, callback))),
+            refresh_friends=lambda: refreshes.append(True))
+        namespace = {
+            '_FR': state,
+            '_LOGGER': CaptureLogger(),
+            '_fr_alert': lambda *args: alerts.append(args),
+            '_fr_err_text': lambda _res: 'The request could not be canceled.',
+            '_fr_refresh_ui': lambda: ui_refreshes.append(True),
+            'bui': types.SimpleNamespace(
+                getsound=lambda _name: types.SimpleNamespace(
+                    play=lambda: sounds.append(True))),
+        }
+        _load_friend_nodes(namespace, {'_fr_decline'})
+
+        namespace['_fr_decline'](
+            'friend-key', completions.append)
+
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0][0:2], (
+            'dec', {'friend': 'friend-key'}))
+        self.assertEqual(state.sent, {'friend-key'})
+        requests[0][2]({
+            'status': 503, 'http': 503, 'err': None, 'data': {}})
+
+        self.assertEqual(state.sent, {'friend-key'})
+        self.assertEqual(completions, [False])
+        self.assertEqual(len(logs), 1)
+        self.assertIn('Friends request %s failed', logs[0][0])
+        self.assertEqual(logs[0][1], 'cancel')
+        self.assertIn('503', str(logs[0]))
+        self.assertEqual(alerts[0][0], 'Could not cancel friend request')
+        self.assertEqual(refreshes, [True])
+        self.assertEqual(state.requests, [{'key': 'friend-key'}])
+
+        namespace['_fr_decline'](
+            'friend-key', completions.append)
+        requests[1][2]({
+            'status': 200, 'http': None, 'err': None, 'data': {}})
+        self.assertEqual(state.sent, set())
+        self.assertEqual(state.requests, [])
+        self.assertEqual(completions, [False, True])
+        self.assertEqual(refreshes, [True, True])
+        self.assertEqual(sounds, [True])
+        self.assertEqual(ui_refreshes, [True])
+
+    def test_friend_profile_cancel_updates_only_after_server_success(self):
+        callbacks = []
+        footer_refreshes = []
+
+        class FakeProfile:
+            _key = 'friend-key'
+            _rel = 'sent'
+            _root = types.SimpleNamespace(exists=lambda: True)
+
+            def _footer(self):
+                footer_refreshes.append(True)
+
+        profile = FakeProfile()
+        namespace = {
+            '_fr_decline': lambda key, callback: (
+                callbacks.append((key, callback))),
+            'weakref': weakref,
+        }
+        _load_friend_method(namespace, '_FrProfile', '_decline')
+
+        namespace['_decline'](profile)
+
+        self.assertEqual(profile._rel, 'sent')
+        self.assertEqual(footer_refreshes, [])
+        self.assertEqual(callbacks[0][0], 'friend-key')
+        callbacks[0][1](False)
+        self.assertEqual(profile._rel, 'sent')
+        callbacks[0][1](True)
+        self.assertEqual(profile._rel, 'none')
+        self.assertEqual(footer_refreshes, [True])
+
+        orphan = FakeProfile()
+        namespace['_decline'](orphan)
+        orphan_callback = callbacks[1][1]
+        orphan_ref = weakref.ref(orphan)
+        del orphan
+        gc.collect()
+        self.assertIsNone(orphan_ref())
+        orphan_callback(True)
+        self.assertEqual(footer_refreshes, [True])
+
+    def test_inbox_deny_keeps_item_open_until_decline_succeeds(self):
+        requests = []
+        finishes = []
+        reads = []
+        closes = []
+
+        class FakeInboxAlert:
+            _peer = 'incoming-friend'
+
+            def _finish(self):
+                finishes.append(True)
+
+        class FakeInboxWindow:
+            def _read(self, item):
+                reads.append(item)
+
+            def close(self):
+                closes.append(True)
+
+        alert_namespace = {
+            '_fr_decline': lambda peer, callback: (
+                requests.append(('alert', peer, callback))),
+            'weakref': weakref,
+        }
+        _load_friend_method(
+            alert_namespace, '_FrInboxAlert', '_deny')
+        alert = FakeInboxAlert()
+        alert_namespace['_deny'](alert)
+        self.assertEqual(finishes, [])
+        self.assertEqual(requests[0][0:2], ('alert', 'incoming-friend'))
+        requests[0][2](False)
+        self.assertEqual(finishes, [])
+        requests[0][2](True)
+        self.assertEqual(finishes, [True])
+
+        window_namespace = {
+            '_fr_decline': lambda peer, callback: (
+                requests.append(('window', peer, callback))),
+            'weakref': weakref,
+        }
+        _load_friend_method(window_namespace, '_FrInboxWindow', '_deny')
+        window = FakeInboxWindow()
+        item = {'p': 'another-friend'}
+        window_namespace['_deny'](window, item)
+        self.assertEqual(reads, [])
+        self.assertEqual(closes, [])
+        self.assertEqual(requests[1][0:2], ('window', 'another-friend'))
+        requests[1][2](False)
+        self.assertEqual(reads, [])
+        self.assertEqual(closes, [])
+        requests[1][2](True)
+        self.assertEqual(reads, [item])
+        self.assertEqual(closes, [True])
 
     def test_party_window_close_does_not_read_deleted_root_state(self):
         class DeletedRoot:
