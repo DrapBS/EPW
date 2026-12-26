@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.46 > 3.47 (Add snowfall to the Party Window)
-__version__ = 'v3.47'
+# Updated: 3.47 > 3.48 (Increase snowfall density and speed)
+__version__ = 'v3.48'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6593,9 +6593,10 @@ def _epw_snow_start(window: Any, *, main_menu: bool = False) -> None:
             window, '_width', getattr(window, '_W', 400.0))))
         height = max(1.0, float(getattr(
             window, '_height', getattr(window, '_H', 200.0))))
-        count = 40 if party_window else 24
+        count = 64 if party_window else 32
         size_range = (3.0, 4.5) if party_window else (3.5, 5.0)
         opacity_range = (0.28, 0.48) if party_window else (0.55, 0.85)
+        speed_range = (1.4, 2.6) if party_window else (1.0, 2.0)
         flakes = []
         window._epw_snowflakes = flakes
         for _ in range(count):
@@ -6612,7 +6613,7 @@ def _epw_snow_start(window: Any, *, main_menu: bool = False) -> None:
             )
             flakes.append({
                 'widget': widget, 'x': x, 'y': y, 'size': size,
-                'speed': random.uniform(0.45, 1.15),
+                'speed': random.uniform(*speed_range),
                 'drift': random.uniform(0.0, math.tau),
             })
         window_ref = weakref.ref(window)

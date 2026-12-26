@@ -1009,11 +1009,13 @@ class EPWRegressionTests(unittest.TestCase):
 
         namespace['_epw_snow_start'](menu, main_menu=True)
 
-        self.assertEqual(len(particles), 24)
+        self.assertEqual(len(particles), 32)
         self.assertTrue(all(particle.params['size'][0] >= 3.5
                             for particle in particles))
         self.assertTrue(all(particle.params['opacity'] >= 0.55
                             for particle in particles))
+        self.assertTrue(all(flake['speed'] >= 1.0
+                            for flake in menu._epw_snowflakes))
         self.assertTrue(timers[0].repeat)
         self.assertIsNotNone(menu._epw_snow_timer)
         timers[0].callback()
@@ -1031,13 +1033,15 @@ class EPWRegressionTests(unittest.TestCase):
         party._W = 662
         party._H = 520
         namespace['_epw_snow_start'](party)
-        party_particles = particles[24:]
+        party_particles = particles[32:]
 
-        self.assertEqual(len(party_particles), 40)
+        self.assertEqual(len(party_particles), 64)
         self.assertTrue(all(particle.params['size'][0] >= 3.0
                             for particle in party_particles))
         self.assertTrue(all(0.28 <= particle.params['opacity'] <= 0.48
                             for particle in party_particles))
+        self.assertTrue(all(flake['speed'] >= 1.4
+                            for flake in party._epw_snowflakes))
         self.assertIs(namespace['_MAIN_MENU_REF'](), menu)
         self.assertTrue(timers[1].repeat)
         timers[1].callback()
