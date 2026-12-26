@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.45 > 3.46 (Make main-menu snowfall visible)
-__version__ = 'v3.46'
+# Updated: 3.46 > 3.47 (Add snowfall to the Party Window)
+__version__ = 'v3.47'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -2645,7 +2645,7 @@ def _options_choice(choice: str, party: Any = None) -> None:
         enabled = not bool(cfg.get(_CFG_MENU_SNOW, True))
         cfg[_CFG_MENU_SNOW] = enabled
         cfg.commit()
-        _epw_menu_snow_update()
+        _epw_menu_snow_update(party)
         bui.screenmessage(
             _T('menu_snow', s=_onoff(enabled)),
             color=(0.8, 0.9, 1.0))
@@ -4687,10 +4687,12 @@ class BetterPartyWindow(bui.Window):
             prevent_main_window_auto_recreate=False)
         try:
             self._build()
+            _epw_snow_start(self)
             # Load existing chat history once on open (avoid duplicates from on_chat_message)
             if not babase.app.config.resolve('Chat Muted'):
                 self._reload_chat_messages()
         except Exception:
+            _epw_snow_clear(self)
             try:
                 bui.containerwidget(edit=self._root_widget, transition='out_scale')
             except Exception:
@@ -6009,6 +6011,7 @@ class BetterPartyWindow(bui.Window):
                 return
 
         self._closing = True
+        _epw_snow_clear(self)
         try:
             inbox_window = getattr(_FR, 'inbox_window', None)
             if inbox_window is not None:
@@ -6562,34 +6565,41 @@ def _fr_update_mainmenu_badge() -> None:
 _MAIN_MENU_REF: Any = None
 
 
-def _epw_menu_snow_clear(menu: Any) -> None:
-    menu._epw_snow_timer = None
-    for flake in getattr(menu, '_epw_snowflakes', ()):
+def _epw_snow_clear(window: Any) -> None:
+    window._epw_snow_timer = None
+    for flake in getattr(window, '_epw_snowflakes', ()):
         try:
             if flake['widget'].exists():
                 flake['widget'].delete()
         except Exception:
-            _print_exception('Main-menu snowfall cleanup failed')
-    menu._epw_snowflakes = []
+            _print_exception('Snowfall cleanup failed')
+    window._epw_snowflakes = []
 
 
-def _epw_menu_snow_start(menu: Any) -> None:
+def _epw_snow_start(window: Any, *, main_menu: bool = False) -> None:
     global _MAIN_MENU_REF
     try:
-        root = menu._root_widget
+        root = window._root_widget
         if root is None or not root.exists():
             return
-        _MAIN_MENU_REF = weakref.ref(menu)
-        _epw_menu_snow_clear(menu)
+        if main_menu:
+            _MAIN_MENU_REF = weakref.ref(window)
+        _epw_snow_clear(window)
         if not babase.app.config.get(_CFG_MENU_SNOW, True):
             return
 
-        width = max(1.0, float(getattr(menu, '_width', 400.0)))
-        height = max(1.0, float(getattr(menu, '_height', 200.0)))
+        party_window = hasattr(window, '_W') and hasattr(window, '_H')
+        width = max(1.0, float(getattr(
+            window, '_width', getattr(window, '_W', 400.0))))
+        height = max(1.0, float(getattr(
+            window, '_height', getattr(window, '_H', 200.0))))
+        count = 40 if party_window else 24
+        size_range = (3.0, 4.5) if party_window else (3.5, 5.0)
+        opacity_range = (0.28, 0.48) if party_window else (0.55, 0.85)
         flakes = []
-        menu._epw_snowflakes = flakes
-        for _ in range(24):
-            size = random.uniform(3.5, 5.0)
+        window._epw_snowflakes = flakes
+        for _ in range(count):
+            size = random.uniform(*size_range)
             x = random.uniform(0.0, max(0.0, width - size))
             y = random.uniform(0.0, max(0.0, height - size))
             widget = bui.imagewidget(
@@ -6598,26 +6608,28 @@ def _epw_menu_snow_start(menu: Any) -> None:
                 size=(size, size),
                 texture=bui.gettexture('circle'),
                 color=(0.88, 0.95, 1.0),
-                opacity=random.uniform(0.55, 0.85),
+                opacity=random.uniform(*opacity_range),
             )
             flakes.append({
                 'widget': widget, 'x': x, 'y': y, 'size': size,
                 'speed': random.uniform(0.45, 1.15),
                 'drift': random.uniform(0.0, math.tau),
             })
-        menu_ref = weakref.ref(menu)
+        window_ref = weakref.ref(window)
 
         def tick() -> None:
-            target = menu_ref()
+            target = window_ref()
             if target is None:
                 return
             try:
                 if (not target._root_widget.exists()
                         or not babase.app.config.get(_CFG_MENU_SNOW, True)):
-                    _epw_menu_snow_clear(target)
+                    _epw_snow_clear(target)
                     return
-                w = max(1.0, float(getattr(target, '_width', 400.0)))
-                h = max(1.0, float(getattr(target, '_height', 200.0)))
+                w = max(1.0, float(getattr(
+                    target, '_width', getattr(target, '_W', 400.0))))
+                h = max(1.0, float(getattr(
+                    target, '_height', getattr(target, '_H', 200.0))))
                 for item in target._epw_snowflakes:
                     item['y'] -= item['speed']
                     item['drift'] += 0.08
@@ -6634,19 +6646,23 @@ def _epw_menu_snow_start(menu: Any) -> None:
                         edit=item['widget'],
                         position=(item['x'], item['y']))
             except Exception:
-                _print_exception('Main-menu snowfall update failed')
-                _epw_menu_snow_clear(target)
+                _print_exception('Snowfall update failed')
+                _epw_snow_clear(target)
 
-        menu._epw_snow_timer = bui.AppTimer(0.08, tick, repeat=True)
+        window._epw_snow_timer = bui.AppTimer(0.08, tick, repeat=True)
     except Exception:
-        _print_exception('Could not start main-menu snowfall')
-        _epw_menu_snow_clear(menu)
+        _print_exception('Could not start snowfall')
+        _epw_snow_clear(window)
 
 
-def _epw_menu_snow_update() -> None:
+def _epw_menu_snow_update(party: Any = None) -> None:
     menu = _MAIN_MENU_REF() if _MAIN_MENU_REF is not None else None
     if menu is not None:
-        _epw_menu_snow_start(menu)
+        _epw_snow_start(menu, main_menu=True)
+    if party is None:
+        party = _ACTIVE_PARTY_WINDOW
+    if party is not None:
+        _epw_snow_start(party)
 
 
 def _fr_add_mainmenu_button(menu) -> None:
@@ -6661,7 +6677,7 @@ def _fr_add_mainmenu_button(menu) -> None:
         root = menu._root_widget
         if root is None or not root.exists():
             return
-        _epw_menu_snow_start(menu)
+        _epw_snow_start(menu, main_menu=True)
 
         # -------------------------------------------------------------------
         # Reproduce the layout constants from bauiv1lib.mainmenu._refresh()

@@ -931,7 +931,7 @@ class EPWRegressionTests(unittest.TestCase):
                 f"{key}: {kwargs['s']}" if 's' in kwargs else key),
             '_onoff': lambda value: 'On' if value else 'Off',
             '_fr_auto_greet_enabled': lambda: True,
-            '_epw_menu_snow_update': lambda: refreshes.append(True),
+            '_epw_menu_snow_update': lambda _party=None: refreshes.append(True),
             'bui': types.SimpleNamespace(
                 screenmessage=lambda *args, **kwargs: (
                     messages.append((args, kwargs)))),
@@ -1005,10 +1005,9 @@ class EPWRegressionTests(unittest.TestCase):
             'random': random,
             'weakref': weakref,
         }
-        _load_nodes(namespace, {
-            '_epw_menu_snow_clear', '_epw_menu_snow_start'})
+        _load_nodes(namespace, {'_epw_snow_clear', '_epw_snow_start'})
 
-        namespace['_epw_menu_snow_start'](menu)
+        namespace['_epw_snow_start'](menu, main_menu=True)
 
         self.assertEqual(len(particles), 24)
         self.assertTrue(all(particle.params['size'][0] >= 3.5
@@ -1025,6 +1024,30 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertTrue(all(particle.deleted for particle in particles))
         self.assertEqual(menu._epw_snowflakes, [])
         self.assertIsNone(menu._epw_snow_timer)
+
+        config['BetterParty_MenuSnow'] = True
+        party = FakeMenu()
+        party._root_widget = FakeWidget()
+        party._W = 662
+        party._H = 520
+        namespace['_epw_snow_start'](party)
+        party_particles = particles[24:]
+
+        self.assertEqual(len(party_particles), 40)
+        self.assertTrue(all(particle.params['size'][0] >= 3.0
+                            for particle in party_particles))
+        self.assertTrue(all(0.28 <= particle.params['opacity'] <= 0.48
+                            for particle in party_particles))
+        self.assertIs(namespace['_MAIN_MENU_REF'](), menu)
+        self.assertTrue(timers[1].repeat)
+        timers[1].callback()
+        self.assertTrue(all(particle.edits for particle in party_particles))
+
+        config['BetterParty_MenuSnow'] = False
+        timers[1].callback()
+        self.assertTrue(all(particle.deleted for particle in party_particles))
+        self.assertEqual(party._epw_snowflakes, [])
+        self.assertIsNone(party._epw_snow_timer)
 
     def test_inbox_window_is_tracked_and_not_opened_twice(self):
         state = types.SimpleNamespace(inbox_window=None)
@@ -1082,9 +1105,11 @@ class EPWRegressionTests(unittest.TestCase):
             _fx_timer=object(),
             _root_widget=types.SimpleNamespace(exists=lambda: True))
         state = types.SimpleNamespace(party=None, inbox_window=inbox)
+        snow_clears = []
         namespace = {
             '_FR': state,
             '_ACTIVE_PARTY_WINDOW': window,
+            '_epw_snow_clear': lambda target: snow_clears.append(target),
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             '_print_exception': lambda _message: self.fail(
@@ -1098,6 +1123,7 @@ class EPWRegressionTests(unittest.TestCase):
 
         self.assertEqual(inbox_closes, [True])
         self.assertTrue(window._closing)
+        self.assertEqual(snow_clears, [window])
 
     def test_party_window_close_does_not_read_deleted_root_state(self):
         class DeletedRoot:
@@ -1124,6 +1150,7 @@ class EPWRegressionTests(unittest.TestCase):
         namespace = {
             '_FR': types.SimpleNamespace(party=None),
             '_ACTIVE_PARTY_WINDOW': window,
+            '_epw_snow_clear': lambda _target: None,
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             'bui': types.SimpleNamespace(
@@ -1159,6 +1186,7 @@ class EPWRegressionTests(unittest.TestCase):
         namespace = {
             '_FR': types.SimpleNamespace(party=None),
             '_ACTIVE_PARTY_WINDOW': window,
+            '_epw_snow_clear': lambda _target: None,
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             '_print_exception': logs.append,
@@ -1194,6 +1222,7 @@ class EPWRegressionTests(unittest.TestCase):
         namespace = {
             '_FR': types.SimpleNamespace(party=None),
             '_ACTIVE_PARTY_WINDOW': window,
+            '_epw_snow_clear': lambda _target: None,
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             '_print_exception': logs.append,
