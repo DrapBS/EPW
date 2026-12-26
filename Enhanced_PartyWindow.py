@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.47 > 3.48 (Increase snowfall density and speed)
-__version__ = 'v3.48'
+# Updated: 3.48 > 3.49 (Add Holiday theme, chat accents, and garland)
+__version__ = 'v3.49'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -726,6 +726,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
                       tex=('star', 'circleSoft'), dir=1),
     'Frost': dict(a=(0.55, 0.85, 1.0), b=(0.85, 0.93, 1.0), mode='wave',
                   tex=('circleSoft', 'star'), dir=-1),
+    'Holiday': dict(a=(0.88, 0.12, 0.18), b=(0.10, 0.62, 0.26), mode='wave',
+                    tex=('star', 'circleSoft'), dir=-1),
     'Sunset': dict(a=(1.0, 0.35, 0.25), b=(0.65, 0.20, 0.90), mode='wave',
                    tex=('circleSoft', 'star'), dir=1),
     'Matrix': dict(a=(0.05, 0.80, 0.25), b=(0.0, 0.45, 0.15), mode='wave',
@@ -4666,6 +4668,8 @@ class BetterPartyWindow(bui.Window):
         self._display_old = False
         self._was_connected = False
         self._was_muted = False
+        self._holiday_decorations: List[bui.Widget] = []
+        self._holiday_lights: List[Dict[str, Any]] = []
         self._last_title: Any = None
         self._toast: Optional[Tuple[str, Any, float]] = None
         self._my_name = ''
@@ -4687,11 +4691,13 @@ class BetterPartyWindow(bui.Window):
             prevent_main_window_auto_recreate=False)
         try:
             self._build()
+            self._update_holiday_decorations()
             _epw_snow_start(self)
             # Load existing chat history once on open (avoid duplicates from on_chat_message)
             if not babase.app.config.resolve('Chat Muted'):
                 self._reload_chat_messages()
         except Exception:
+            self._clear_holiday_decorations()
             _epw_snow_clear(self)
             try:
                 bui.containerwidget(edit=self._root_widget, transition='out_scale')
@@ -4939,6 +4945,8 @@ class BetterPartyWindow(bui.Window):
             self._color = color
             _UI_COLOR[0] = color
             self._n += 1
+            if self._theme_name == 'Holiday' and self._n % 2 == 0:
+                self._tick_holiday_lights(el)
             texture_active = _texture_mode_active()
             if texture_active != self._texture_fx_suppressed:
                 self._texture_fx_suppressed = texture_active
@@ -4976,6 +4984,88 @@ class BetterPartyWindow(bui.Window):
         except Exception:
             pass
 
+    def _clear_holiday_decorations(self) -> None:
+        for widget in self._holiday_decorations:
+            try:
+                if widget.exists():
+                    widget.delete()
+            except Exception:
+                _print_exception('Holiday decoration cleanup failed')
+        self._holiday_decorations = []
+        self._holiday_lights = []
+
+    def _update_holiday_decorations(self) -> None:
+        if self._theme_name != 'Holiday':
+            self._clear_holiday_decorations()
+            return
+        if self._holiday_decorations:
+            return
+
+        try:
+            root = self._root_widget
+            if root is None or not root.exists():
+                return
+
+            start_x, end_x = 74.0, self._W - 74.0
+            for i in range(48):
+                t = i / 47.0
+                x = start_x + (end_x - start_x) * t
+                y = self._H - 12.0 - math.sin(t * math.pi) * 3.0
+                leaf = bui.imagewidget(
+                    parent=root,
+                    position=(x - 6.0, y - 2.0),
+                    size=(12.0, 4.0),
+                    texture=bui.gettexture('circle'),
+                    color=(0.06, 0.38, 0.13),
+                    opacity=0.9,
+                )
+                self._holiday_decorations.append(leaf)
+
+            light_colors = (
+                (1.0, 0.18, 0.18), (0.25, 1.0, 0.42),
+                (1.0, 0.78, 0.18), (0.25, 0.68, 1.0),
+            )
+            for i in range(12):
+                t = (i + 0.5) / 12.0
+                x = start_x + (end_x - start_x) * t
+                y = self._H - 12.0 - math.sin(t * math.pi) * 3.0
+                color = light_colors[i % len(light_colors)]
+                glow = bui.imagewidget(
+                    parent=root,
+                    position=(x - 7.0, y - 7.0),
+                    size=(14.0, 14.0),
+                    texture=bui.gettexture('circleSoft'),
+                    color=color,
+                    opacity=0.24,
+                )
+                self._holiday_decorations.append(glow)
+                bulb = bui.imagewidget(
+                    parent=root,
+                    position=(x - 3.0, y - 3.0),
+                    size=(6.0, 6.0),
+                    texture=bui.gettexture('circle'),
+                    color=color,
+                    opacity=0.9,
+                )
+                self._holiday_decorations.append(bulb)
+                self._holiday_lights.append({
+                    'glow': glow, 'bulb': bulb, 'phase': i * 0.9,
+                })
+        except Exception:
+            _print_exception('Could not build Holiday garland')
+            self._clear_holiday_decorations()
+
+    def _tick_holiday_lights(self, elapsed: float) -> None:
+        try:
+            for light in self._holiday_lights:
+                pulse = (1.0 + math.sin(elapsed * 4.0 + light['phase'])) / 2.0
+                bui.imagewidget(
+                    edit=light['glow'], opacity=0.12 + pulse * 0.3)
+                bui.imagewidget(
+                    edit=light['bulb'], opacity=0.58 + pulse * 0.4)
+        except Exception:
+            _print_exception('Holiday lights update failed')
+
     def on_chat_message(self, msg: str) -> None:
         if babase.app.config.resolve('Chat Muted'):
             return
@@ -4998,13 +5088,56 @@ class BetterPartyWindow(bui.Window):
     def _msg_color(self, msg: str):
         low = msg.lower()
         me = self._my_name.lower()
+        holiday = self._theme_name == 'Holiday'
         if 'joined ip' in low or low.startswith(' joined'):
-            return (0.62, 0.75, 0.9)
+            return (1.0, 0.8, 0.42) if holiday else (0.62, 0.75, 0.9)
         if me and low.startswith(me + ':'):
             return (0.65, 1.0, 0.75)
         if me and me in msg.split(':', 1)[-1].lower():
             return (1.0, 0.86, 0.35)
+        if holiday:
+            sender = msg.split(':', 1)[0].strip()
+            return ((1.0, 0.66, 0.72)
+                    if sum(ord(char) for char in sender) % 2
+                    else (0.7, 1.0, 0.78))
         return (0.94, 0.96, 1.0)
+
+    def _display_chat_message(self, msg: str, content: Optional[str] = None,
+                              index: int = 0) -> str:
+        content = msg if content is None else content
+        if self._theme_name != 'Holiday':
+            return content
+        low = msg.lower()
+        me = self._my_name.lower()
+        if 'joined ip' in low or low.startswith(' joined'):
+            icon = '🎄'
+        elif me and low.startswith(me + ':'):
+            icon = '🎁'
+        elif me and me in msg.split(':', 1)[-1].lower():
+            icon = '🔔'
+        else:
+            icon = '❄' if index % 2 == 0 else '✦'
+        return f'{icon} {content}'
+
+    def _refresh_chat_theme(self) -> None:
+        self._clear_highlight()
+        icons = ('🎄 ', '🎁 ', '🔔 ', '❄ ', '✦ ')
+        for index, (row, msg) in enumerate(
+                zip(self._chat_rows, self._chat_msgs)):
+            try:
+                content = bui.textwidget(query=row)
+                if content is None:
+                    content = msg
+                for icon in icons:
+                    if content.startswith(icon):
+                        content = content[len(icon):]
+                        break
+                bui.textwidget(
+                    edit=row,
+                    text=self._display_chat_message(msg, content, index),
+                    color=self._msg_color(msg))
+            except Exception:
+                _print_exception('Could not restyle holiday chat row')
 
     def _is_locally_muted_sender(self, sender: str) -> bool:
         sender_key = sender.strip().casefold()
@@ -5033,9 +5166,11 @@ class BetterPartyWindow(bui.Window):
             _chat_message_sender(message))
 
     def _add_msg(self, msg: str) -> None:
+        index = len(self._chat_msgs)
         txt = bui.textwidget(
             parent=self._col, h_align='left', v_align='center', scale=0.6,
-            size=(900, 15), text=msg, autoselect=True,
+            size=(900, 15),
+            text=self._display_chat_message(msg, index=index), autoselect=True,
             maxwidth=self._chat_w * 0.94, shadow=0.3, flatness=1.0,
             color=self._msg_color(msg), selectable=True,
             on_activate_call=_weak_method_call(self, '_show_msg_menu', msg))
@@ -5141,8 +5276,15 @@ class BetterPartyWindow(bui.Window):
                     return
                 try:
                     if txt_widget is not None and txt_widget.exists():
+                        translated_text = prefix + translated
+                        try:
+                            row_index = self._chat_rows.index(txt_widget)
+                            translated_text = self._display_chat_message(
+                                msg, translated_text, row_index)
+                        except ValueError:
+                            pass
                         bui.textwidget(edit=txt_widget,
-                                       text=prefix + translated)
+                                       text=translated_text)
                     bui.screenmessage(f'→ {tgt_name}', color=(0.4, 1.0, 0.6))
                 except Exception:
                     _print_exception('BetterParty: translate update error')
@@ -5849,6 +5991,8 @@ class BetterPartyWindow(bui.Window):
         cfg[_CFG_THEME] = name
         cfg.commit()
         self._fx.set_theme(self._theme)
+        self._update_holiday_decorations()
+        self._refresh_chat_theme()
         self._fx.pulse()
         if not quiet:
             self._fx.burst()
@@ -6011,6 +6155,7 @@ class BetterPartyWindow(bui.Window):
                 return
 
         self._closing = True
+        self._clear_holiday_decorations()
         _epw_snow_clear(self)
         try:
             inbox_window = getattr(_FR, 'inbox_window', None)

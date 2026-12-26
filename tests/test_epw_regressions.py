@@ -1053,6 +1053,115 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(party._epw_snowflakes, [])
         self.assertIsNone(party._epw_snow_timer)
 
+    def test_holiday_theme_is_selectable_and_styles_chat(self):
+        theme_node = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == 'THEMES')
+        order_node = next(
+            node for node in SOURCE_TREE.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name)
+                    and target.id == 'THEME_ORDER' for target in node.targets))
+        module = ast.Module(
+            body=[FUTURE_ANNOTATIONS, theme_node, order_node],
+            type_ignores=[])
+        ast.fix_missing_locations(module)
+        theme_namespace = {}
+        exec(compile(module, str(SOURCE_PATH), 'exec'), theme_namespace)
+        self.assertIn('Holiday', theme_namespace['THEME_ORDER'])
+        self.assertGreater(
+            theme_namespace['THEMES']['Holiday']['a'][0],
+            theme_namespace['THEMES']['Holiday']['a'][1])
+        self.assertGreater(
+            theme_namespace['THEMES']['Holiday']['b'][1],
+            theme_namespace['THEMES']['Holiday']['b'][0])
+
+        namespace = {}
+        _load_method(namespace, 'BetterPartyWindow', '_msg_color')
+        _load_method(namespace, 'BetterPartyWindow', '_display_chat_message')
+        window = types.SimpleNamespace(
+            _theme_name='Holiday', _my_name='Nizar')
+        self.assertTrue(
+            namespace['_display_chat_message'](
+                window, 'Nizar: Merry Christmas').startswith('🎁 '))
+        self.assertTrue(
+            namespace['_display_chat_message'](
+                window, 'Guest: hi Nizar').startswith('🔔 '))
+        self.assertTrue(
+            namespace['_display_chat_message'](
+                window, 'Guest: hello', index=0).startswith('❄ '))
+        self.assertTrue(
+            namespace['_display_chat_message'](
+                window, 'Guest: hello', index=1).startswith('✦ '))
+        self.assertNotEqual(
+            namespace['_msg_color'](window, 'A: hello'),
+            namespace['_msg_color'](window, 'B: hello'))
+        window._theme_name = 'Aurora'
+        self.assertEqual(
+            namespace['_display_chat_message'](
+                window, 'Guest: hello'), 'Guest: hello')
+
+    def test_holiday_garland_lights_pulse_and_clear(self):
+        class FakeWidget:
+            def __init__(self, params):
+                self.params = params
+                self.deleted = False
+                self.edits = []
+
+            def exists(self):
+                return not self.deleted
+
+            def delete(self):
+                self.deleted = True
+
+        created = []
+
+        def imagewidget(**kwargs):
+            if 'edit' in kwargs:
+                kwargs['edit'].edits.append(kwargs)
+                return kwargs['edit']
+            widget = FakeWidget(kwargs)
+            created.append(widget)
+            return widget
+
+        window = types.SimpleNamespace(
+            _theme_name='Holiday',
+            _W=662,
+            _H=520,
+            _root_widget=FakeWidget({}),
+            _holiday_decorations=[],
+            _holiday_lights=[])
+        namespace = {
+            'bui': types.SimpleNamespace(
+                imagewidget=imagewidget,
+                gettexture=lambda texture: texture),
+            'math': math,
+            '_print_exception': lambda message: self.fail(message),
+        }
+        for method in (
+                '_update_holiday_decorations',
+                '_tick_holiday_lights',
+                '_clear_holiday_decorations'):
+            _load_method(namespace, 'BetterPartyWindow', method)
+        window._clear_holiday_decorations = lambda: (
+            namespace['_clear_holiday_decorations'](window))
+
+        namespace['_update_holiday_decorations'](window)
+        self.assertEqual(len(window._holiday_lights), 12)
+        self.assertEqual(len(window._holiday_decorations), 72)
+        namespace['_tick_holiday_lights'](window, 1.0)
+        self.assertTrue(all(
+            light['glow'].edits and light['bulb'].edits
+            for light in window._holiday_lights))
+
+        window._theme_name = 'Aurora'
+        namespace['_update_holiday_decorations'](window)
+        self.assertTrue(all(widget.deleted for widget in created))
+        self.assertEqual(window._holiday_lights, [])
+        self.assertEqual(window._holiday_decorations, [])
+
     def test_inbox_window_is_tracked_and_not_opened_twice(self):
         state = types.SimpleNamespace(inbox_window=None)
         opened = []
@@ -1110,10 +1219,13 @@ class EPWRegressionTests(unittest.TestCase):
             _root_widget=types.SimpleNamespace(exists=lambda: True))
         state = types.SimpleNamespace(party=None, inbox_window=inbox)
         snow_clears = []
+        holiday_clears = []
         namespace = {
             '_FR': state,
             '_ACTIVE_PARTY_WINDOW': window,
             '_epw_snow_clear': lambda target: snow_clears.append(target),
+            '_clear_holiday_decorations': (
+                lambda target: holiday_clears.append(target)),
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             '_print_exception': lambda _message: self.fail(
@@ -1121,6 +1233,8 @@ class EPWRegressionTests(unittest.TestCase):
             'bui': types.SimpleNamespace(
                 containerwidget=lambda **_kwargs: None),
         }
+        window._clear_holiday_decorations = (
+            lambda: holiday_clears.append(window))
         _load_method(namespace, 'BetterPartyWindow', 'close')
 
         namespace['close'](window)
@@ -1128,6 +1242,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(inbox_closes, [True])
         self.assertTrue(window._closing)
         self.assertEqual(snow_clears, [window])
+        self.assertEqual(holiday_clears, [window])
 
     def test_party_window_close_does_not_read_deleted_root_state(self):
         class DeletedRoot:
@@ -1150,11 +1265,13 @@ class EPWRegressionTests(unittest.TestCase):
             _update_timer=object(),
             _fx_timer=object(),
             _root_widget=deleted_root)
+        window._clear_holiday_decorations = lambda: None
         container_edits = []
         namespace = {
             '_FR': types.SimpleNamespace(party=None),
             '_ACTIVE_PARTY_WINDOW': window,
             '_epw_snow_clear': lambda _target: None,
+            '_clear_holiday_decorations': lambda _target: None,
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             'bui': types.SimpleNamespace(
@@ -1185,12 +1302,14 @@ class EPWRegressionTests(unittest.TestCase):
             _update_timer=object(),
             _fx_timer=object(),
             _root_widget=TransitioningRoot())
+        window._clear_holiday_decorations = lambda: None
         edits = []
         logs = []
         namespace = {
             '_FR': types.SimpleNamespace(party=None),
             '_ACTIVE_PARTY_WINDOW': window,
             '_epw_snow_clear': lambda _target: None,
+            '_clear_holiday_decorations': lambda _target: None,
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             '_print_exception': logs.append,
@@ -1214,6 +1333,7 @@ class EPWRegressionTests(unittest.TestCase):
             _update_timer=object(),
             _fx_timer=object(),
             _root_widget=root)
+        window._clear_holiday_decorations = lambda: None
         logs = []
         fail = [True]
         edits = []
@@ -1227,6 +1347,7 @@ class EPWRegressionTests(unittest.TestCase):
             '_FR': types.SimpleNamespace(party=None),
             '_ACTIVE_PARTY_WINDOW': window,
             '_epw_snow_clear': lambda _target: None,
+            '_clear_holiday_decorations': lambda _target: None,
             '_surface_button_forget': lambda _button: None,
             '_tex_forget_parent': lambda _parent: None,
             '_print_exception': logs.append,
