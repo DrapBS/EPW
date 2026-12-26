@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.41 > 3.42 (Log desktop close-button activation)
-__version__ = 'v3.42'
+# Updated: 3.42 > 3.43 (Refresh diagnostics level after hot reload)
+__version__ = 'v3.43'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -114,9 +114,12 @@ _LOGGER = logging.getLogger('EPW')
 
 
 def _ensure_error_file_handler() -> None:
-    if any(getattr(handler, '_epw_error_file', False)
-           for handler in _LOGGER.handlers):
-        return
+    for handler in _LOGGER.handlers:
+        if getattr(handler, '_epw_error_file', False):
+            # Hot reload reuses the process logger and its v3.41 error-only
+            # handler; update it so v3.42+ close-button warnings are recorded.
+            handler.setLevel(logging.WARNING)
+            return
     try:
         log_dir = (babase.app.env.python_directory_user
                    or os.path.dirname(os.path.abspath(__file__)))

@@ -471,7 +471,7 @@ class EPWRegressionTests(unittest.TestCase):
                 logger.removeHandler(handler)
                 handler.close()
             namespace = {
-                '__version__': 'v3.42',
+                '__version__': 'v3.43',
                 '_LOGGER': logger,
                 'babase': types.SimpleNamespace(
                     app=types.SimpleNamespace(
@@ -502,9 +502,9 @@ class EPWRegressionTests(unittest.TestCase):
                 self.assertIn(
                     'BetterParty: close button activated', content)
                 self.assertIn('RuntimeError: file diagnostic test', content)
-                self.assertIn('EPW: v3.42 diagnostics active', content)
+                self.assertIn('EPW: v3.43 diagnostics active', content)
                 self.assertIn(
-                    'EPW: v3.42 diagnostics active',
+                    'EPW: v3.43 diagnostics active',
                     namespace['sys'].stdout.getvalue())
                 self.assertEqual(
                     next(iter(logger.handlers)).level, logging.WARNING)
@@ -514,6 +514,46 @@ class EPWRegressionTests(unittest.TestCase):
                     handler.close()
                 for handler in old_handlers:
                     logger.addHandler(handler)
+
+    def test_hot_reload_upgrades_existing_epw_log_handler(self):
+        with tempfile.TemporaryDirectory() as log_dir:
+            logger = logging.getLogger('EPW-regression-hot-reload')
+            old_handlers = list(logger.handlers)
+            for handler in old_handlers:
+                logger.removeHandler(handler)
+                handler.close()
+            old_level = logger.level
+            try:
+                handler = RotatingFileHandler(
+                    pathlib.Path(log_dir, 'Enhanced_PartyWindow.log'),
+                    maxBytes=512 * 1024, backupCount=2, encoding='utf-8')
+                handler.setLevel(logging.ERROR)
+                handler._epw_error_file = True
+                logger.addHandler(handler)
+                logger.setLevel(logging.WARNING)
+                namespace = {
+                    '_LOGGER': logger,
+                    'logging': logging,
+                }
+                _load_nodes(namespace, {'_ensure_error_file_handler'})
+
+                namespace['_ensure_error_file_handler']()
+                logger.warning('BetterParty: close button activated')
+                handler.flush()
+
+                self.assertEqual(handler.level, logging.WARNING)
+                content = pathlib.Path(
+                    log_dir, 'Enhanced_PartyWindow.log').read_text(
+                        encoding='utf-8')
+                self.assertIn(
+                    'BetterParty: close button activated', content)
+                self.assertEqual(len(logger.handlers), 1)
+            finally:
+                logger.removeHandler(handler)
+                handler.close()
+                logger.setLevel(old_level)
+                for existing in old_handlers:
+                    logger.addHandler(existing)
 
     def test_plugin_diagnostics_use_no_bracketed_direct_prints(self):
         trees = (SOURCE_TREE, ast.parse(_friends_source()))
