@@ -471,7 +471,7 @@ class EPWRegressionTests(unittest.TestCase):
                 logger.removeHandler(handler)
                 handler.close()
             namespace = {
-                '__version__': 'v3.40',
+                '__version__': 'v3.42',
                 '_LOGGER': logger,
                 'babase': types.SimpleNamespace(
                     app=types.SimpleNamespace(
@@ -488,7 +488,9 @@ class EPWRegressionTests(unittest.TestCase):
                 '_ensure_error_file_handler', '_print_exception'})
 
             try:
+                namespace['_ensure_error_file_handler']()
                 try:
+                    logger.warning('BetterParty: close button activated')
                     raise RuntimeError('file diagnostic test')
                 except RuntimeError:
                     namespace['_print_exception']('EPW file test')
@@ -497,11 +499,15 @@ class EPWRegressionTests(unittest.TestCase):
                     log_dir, 'Enhanced_PartyWindow.log')
                 content = log_path.read_text(encoding='utf-8')
                 self.assertIn('EPW file test', content)
-                self.assertIn('RuntimeError: file diagnostic test', content)
-                self.assertIn('EPW: v3.40 diagnostics active', content)
                 self.assertIn(
-                    'EPW: v3.40 diagnostics active',
+                    'BetterParty: close button activated', content)
+                self.assertIn('RuntimeError: file diagnostic test', content)
+                self.assertIn('EPW: v3.42 diagnostics active', content)
+                self.assertIn(
+                    'EPW: v3.42 diagnostics active',
                     namespace['sys'].stdout.getvalue())
+                self.assertEqual(
+                    next(iter(logger.handlers)).level, logging.WARNING)
             finally:
                 for handler in list(logger.handlers):
                     logger.removeHandler(handler)
@@ -994,7 +1000,7 @@ class EPWRegressionTests(unittest.TestCase):
             keyword.value for keyword in call.keywords
             if keyword.arg == 'on_activate_call')
         self.assertIsInstance(callback, ast.Attribute)
-        self.assertEqual(callback.attr, 'close')
+        self.assertEqual(callback.attr, '_close_button_pressed')
         self.assertIsInstance(callback.value, ast.Name)
         self.assertEqual(callback.value.id, 'self')
         container_edits = [
@@ -1010,6 +1016,26 @@ class EPWRegressionTests(unittest.TestCase):
                    and keyword.value.attr == '_close_btn'
                    for keyword in call.keywords))
         self.assertTrue(close_registration)
+
+    def test_party_close_button_activation_is_logged_and_closes(self):
+        events = []
+        window = types.SimpleNamespace(
+            close=lambda: events.append('closed'))
+
+        class CaptureLogger:
+            def warning(self, message):
+                events.append(message)
+
+        namespace = {'_LOGGER': CaptureLogger()}
+        _load_method(
+            namespace, 'BetterPartyWindow', '_close_button_pressed')
+
+        namespace['_close_button_pressed'](window)
+
+        self.assertEqual(events, [
+            'BetterParty: close button activated',
+            'closed',
+        ])
 
     def test_party_window_tick_releases_window_after_root_deletion(self):
         close_calls = []

@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.40 > 3.41 (Register desktop close button as native cancel control)
-__version__ = 'v3.41'
+# Updated: 3.41 > 3.42 (Log desktop close-button activation)
+__version__ = 'v3.42'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -123,7 +123,7 @@ def _ensure_error_file_handler() -> None:
         handler = RotatingFileHandler(
             os.path.join(log_dir, 'Enhanced_PartyWindow.log'),
             maxBytes=512 * 1024, backupCount=2, encoding='utf-8')
-        handler.setLevel(logging.ERROR)
+        handler.setLevel(logging.WARNING)
         handler.setFormatter(logging.Formatter(
             '%(asctime)s %(levelname)s %(name)s: %(message)s'))
         handler._epw_error_file = True
@@ -4725,7 +4725,7 @@ class BetterPartyWindow(bui.Window):
             label=_special_char(bui.SpecialChar.CLOSE),
             button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=self.close)
+            on_activate_call=self._close_button_pressed)
         bui.containerwidget(edit=root,
                             cancel_button=self._close_btn,
                             on_cancel_call=bui.WeakCallStrict(self.close_with_sound))
@@ -6027,6 +6027,10 @@ class BetterPartyWindow(bui.Window):
                 _tex_forget_parent(root)
             except Exception:
                 _print_exception('BetterParty: releasing window textures failed')
+
+    def _close_button_pressed(self) -> None:
+        _LOGGER.warning('BetterParty: close button activated')
+        self.close()
 
     def close_with_sound(self) -> None:
         if self._closing:
