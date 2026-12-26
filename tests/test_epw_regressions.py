@@ -471,7 +471,7 @@ class EPWRegressionTests(unittest.TestCase):
                 logger.removeHandler(handler)
                 handler.close()
             namespace = {
-                '__version__': 'v3.43',
+                '__version__': 'v3.44',
                 '_LOGGER': logger,
                 'babase': types.SimpleNamespace(
                     app=types.SimpleNamespace(
@@ -502,9 +502,9 @@ class EPWRegressionTests(unittest.TestCase):
                 self.assertIn(
                     'BetterParty: close button activated', content)
                 self.assertIn('RuntimeError: file diagnostic test', content)
-                self.assertIn('EPW: v3.43 diagnostics active', content)
+                self.assertIn('EPW: v3.44 diagnostics active', content)
                 self.assertIn(
-                    'EPW: v3.43 diagnostics active',
+                    'EPW: v3.44 diagnostics active',
                     namespace['sys'].stdout.getvalue())
                 self.assertEqual(
                     next(iter(logger.handlers)).level, logging.WARNING)
@@ -903,6 +903,79 @@ class EPWRegressionTests(unittest.TestCase):
         requests[1][2](True)
         self.assertEqual(reads, [item])
         self.assertEqual(closes, [True])
+
+    def test_inbox_window_is_tracked_and_not_opened_twice(self):
+        state = types.SimpleNamespace(inbox_window=None)
+        opened = []
+
+        class FakeInboxWindow:
+            def __init__(self):
+                opened.append(True)
+                state.inbox_window = self
+
+        namespace = {
+            '_FR': state,
+            '_FrInboxWindow': FakeInboxWindow,
+        }
+        state.refresh_friends = lambda callback: callback({'status': 200})
+        _load_friend_nodes(namespace, {'_fr_open_inbox'})
+
+        namespace['_fr_open_inbox']()
+        namespace['_fr_open_inbox']()
+
+        self.assertEqual(opened, [True])
+        self.assertIsInstance(state.inbox_window, FakeInboxWindow)
+
+    def test_overlay_close_releases_tracked_inbox_reference(self):
+        class FakeOverlay:
+            _root = types.SimpleNamespace(exists=lambda: True)
+
+        overlay = FakeOverlay()
+        state = types.SimpleNamespace(inbox_window=overlay)
+        edits = []
+        namespace = {
+            '_FR': state,
+            'bui': types.SimpleNamespace(
+                containerwidget=lambda **kwargs: edits.append(kwargs)),
+            '_print_exception': lambda _message: self.fail(
+                'valid inbox transition unexpectedly failed'),
+        }
+        _load_method(namespace, '_Overlay', 'close')
+
+        namespace['close'](overlay)
+
+        self.assertEqual(
+            edits, [{'edit': overlay._root, 'transition': 'out_scale'}])
+        self.assertIsNone(state.inbox_window)
+
+    def test_party_window_close_also_closes_inbox_overlay(self):
+        inbox_closes = []
+        inbox = types.SimpleNamespace(
+            close=lambda: inbox_closes.append(True))
+        window = types.SimpleNamespace(
+            _closing=False,
+            _menu_popup=None,
+            _accent_btns=[],
+            _update_timer=object(),
+            _fx_timer=object(),
+            _root_widget=types.SimpleNamespace(exists=lambda: True))
+        state = types.SimpleNamespace(party=None, inbox_window=inbox)
+        namespace = {
+            '_FR': state,
+            '_ACTIVE_PARTY_WINDOW': window,
+            '_surface_button_forget': lambda _button: None,
+            '_tex_forget_parent': lambda _parent: None,
+            '_print_exception': lambda _message: self.fail(
+                'inbox teardown unexpectedly failed'),
+            'bui': types.SimpleNamespace(
+                containerwidget=lambda **_kwargs: None),
+        }
+        _load_method(namespace, 'BetterPartyWindow', 'close')
+
+        namespace['close'](window)
+
+        self.assertEqual(inbox_closes, [True])
+        self.assertTrue(window._closing)
 
     def test_party_window_close_does_not_read_deleted_root_state(self):
         class DeletedRoot:
