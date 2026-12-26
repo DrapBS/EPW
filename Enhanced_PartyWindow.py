@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.49 > 3.50 (Add emoji-free holiday logo decoration)
-__version__ = 'v3.50'
+# Updated: 3.50 > 3.51 (Replace the BombSquad menu mark for Holiday)
+__version__ = 'v3.51'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -5993,7 +5993,6 @@ class BetterPartyWindow(bui.Window):
         self._fx.set_theme(self._theme)
         self._update_holiday_decorations()
         self._refresh_chat_theme()
-        _fr_update_holiday_logo()
         self._fx.pulse()
         if not quiet:
             self._fx.burst()
@@ -6812,67 +6811,26 @@ def _epw_menu_snow_update(party: Any = None) -> None:
         _epw_snow_start(party)
 
 
-def _fr_add_holiday_logo(menu: Any) -> None:
-    old_widgets = getattr(menu, '_epw_holiday_logo', [])
-    for widget in old_widgets:
-        try:
-            if widget.exists():
-                widget.delete()
-        except Exception:
-            _print_exception('Holiday logo cleanup failed')
-    menu._epw_holiday_logo = []
-
-    if babase.app.config.get(_CFG_THEME, 'Aurora') != 'Holiday':
-        return
+def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
     try:
-        root = menu._root_widget
-        if root is None or not root.exists():
+        if activity_cls is None:
+            import bascenev1lib.mainmenu as _mainmenu_activity
+
+            activity_cls = _mainmenu_activity.MainMenuActivity
+        if getattr(activity_cls, '_epw_holiday_logo_patch', False):
             return
 
-        cx, cy = -100.0, 72.0
+        original_get_logo_texture = activity_cls._get_custom_logo_tex
 
-        def image(x, y, size, texture, color, opacity=1.0):
-            widget = bui.imagewidget(
-                parent=root,
-                position=(x, y),
-                size=size,
-                texture=bui.gettexture(texture),
-                color=color,
-                opacity=opacity,
-            )
-            menu._epw_holiday_logo.append(widget)
+        def _epw_get_custom_logo_tex(self):
+            if babase.app.config.get(_CFG_THEME, 'Aurora') == 'Holiday':
+                return bui.gettexture('star')
+            return original_get_logo_texture(self)
 
-        image(cx - 23, cy - 23, (46, 46), 'circle',
-              (0.72, 0.06, 0.12))
-        image(cx - 24, cy - 24, (48, 48), 'circleOutline',
-              (1.0, 0.78, 0.28))
-        image(cx - 5, cy + 20, (10, 5), 'white', (1.0, 0.78, 0.28))
-        image(cx - 4, cy + 22, (8, 8), 'circleOutline',
-              (1.0, 0.78, 0.28))
-
-        tree_color = (0.08, 0.58, 0.22)
-        for y, offsets in ((cy + 9, (0,)),
-                           (cy + 3, (-5, 0, 5)),
-                           (cy - 4, (-10, -5, 0, 5, 10))):
-            for offset in offsets:
-                image(cx + offset - 4, y - 4, (8, 8), 'circle',
-                      tree_color)
-        image(cx - 3, cy - 16, (6, 6), 'white', (0.48, 0.24, 0.08))
-        image(cx - 4, cy + 11, (8, 8), 'star', (1.0, 0.84, 0.25))
-        for offset, y, color in (
-                (-6, cy + 2, (1.0, 0.2, 0.18)),
-                (5, cy - 2, (0.25, 0.75, 1.0)),
-                (-3, cy - 8, (1.0, 0.78, 0.18)),
-                (7, cy - 7, (1.0, 0.2, 0.18))):
-            image(cx + offset - 2, y - 2, (4, 4), 'circle', color)
+        activity_cls._get_custom_logo_tex = _epw_get_custom_logo_tex
+        activity_cls._epw_holiday_logo_patch = True
     except Exception:
-        _print_exception('Could not draw Holiday main-menu emblem')
-
-
-def _fr_update_holiday_logo() -> None:
-    menu = _MAIN_MENU_REF() if _MAIN_MENU_REF is not None else None
-    if menu is not None:
-        _fr_add_holiday_logo(menu)
+        _print_exception('Could not install Holiday BombSquad logo replacement')
 
 
 def _fr_add_mainmenu_button(menu) -> None:
@@ -6888,8 +6846,6 @@ def _fr_add_mainmenu_button(menu) -> None:
         if root is None or not root.exists():
             return
         _epw_snow_start(menu, main_menu=True)
-        _fr_add_holiday_logo(menu)
-
         # -------------------------------------------------------------------
         # Reproduce the layout constants from bauiv1lib.mainmenu._refresh()
         # so we can place the button consistently at every UIScale.
@@ -7089,6 +7045,7 @@ def _hot_reload() -> None:
         # Re-patch the party window factory and hooks
         _install_party_window_override()
         _install_hooks()
+        _fr_install_holiday_logo_hook()
         bui.screenmessage(f'EPW updated to {__version__} ✓', color=(0.4, 1.0, 0.6))
         bui.getsound('ding').play()
     except Exception:
@@ -7142,6 +7099,7 @@ class BetterPartyPlugin(babase.Plugin):
     def on_app_running(self) -> None:
         _install_party_window_override()
         _fr_install_mainmenu_button()
+        _fr_install_holiday_logo_hook()
         _fr_start()
         _fr_install_diag()
         try:

@@ -1103,51 +1103,32 @@ class EPWRegressionTests(unittest.TestCase):
             namespace['_display_chat_message'](
                 window, 'Guest: hello'), 'Guest: hello')
 
-    def test_holiday_mainmenu_emblem_is_drawn_without_text_glyphs(self):
-        class FakeWidget:
-            def __init__(self, params):
-                self.params = params
-                self.deleted = False
-
-            def exists(self):
-                return not self.deleted
-
-            def delete(self):
-                self.deleted = True
+    def test_holiday_replaces_native_bombsquad_logo_mark(self):
+        class FakeMainMenuActivity:
+            def _get_custom_logo_tex(self):
+                return 'stock-logo'
 
         config = {'BetterParty_Theme': 'Holiday'}
-        widgets = []
-
-        def imagewidget(**kwargs):
-            widget = FakeWidget(kwargs)
-            widgets.append(widget)
-            return widget
-
-        menu = types.SimpleNamespace(
-            _root_widget=FakeWidget({}),
-            _epw_holiday_logo=[])
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
             '_print_exception': lambda message: self.fail(message),
             'babase': types.SimpleNamespace(
                 app=types.SimpleNamespace(config=config)),
             'bui': types.SimpleNamespace(
-                imagewidget=imagewidget,
-                gettexture=lambda texture: texture),
+                gettexture=lambda texture: 'native-' + texture),
         }
-        _load_nodes(namespace, {'_fr_add_holiday_logo'})
+        _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
 
-        namespace['_fr_add_holiday_logo'](menu)
+        namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
+        activity = FakeMainMenuActivity()
+        self.assertEqual(activity._get_custom_logo_tex(), 'native-star')
 
-        self.assertEqual(len(menu._epw_holiday_logo), 19)
-        self.assertTrue(all('text' not in widget.params for widget in widgets))
-        self.assertTrue(all(
-            widget.params['texture'] in {'circle', 'circleOutline', 'white', 'star'}
-            for widget in widgets))
         config['BetterParty_Theme'] = 'Aurora'
-        namespace['_fr_add_holiday_logo'](menu)
-        self.assertTrue(all(widget.deleted for widget in widgets))
-        self.assertEqual(menu._epw_holiday_logo, [])
+        self.assertEqual(activity._get_custom_logo_tex(), 'stock-logo')
+
+        config['BetterParty_Theme'] = 'Holiday'
+        namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
+        self.assertEqual(activity._get_custom_logo_tex(), 'native-star')
 
     def test_holiday_garland_lights_pulse_and_clear(self):
         class FakeWidget:
