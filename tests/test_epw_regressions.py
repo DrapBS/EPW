@@ -993,9 +993,23 @@ class EPWRegressionTests(unittest.TestCase):
         callback = next(
             keyword.value for keyword in call.keywords
             if keyword.arg == 'on_activate_call')
-        self.assertIsInstance(callback, ast.Call)
-        self.assertIsInstance(callback.func, ast.Attribute)
-        self.assertEqual(callback.func.attr, 'WeakCallStrict')
+        self.assertIsInstance(callback, ast.Attribute)
+        self.assertEqual(callback.attr, 'close')
+        self.assertIsInstance(callback.value, ast.Name)
+        self.assertEqual(callback.value.id, 'self')
+        container_edits = [
+            node for node in ast.walk(build)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == 'containerwidget'
+            and any(keyword.arg == 'edit' for keyword in node.keywords)]
+        close_registration = next(
+            call for call in container_edits
+            if any(keyword.arg == 'cancel_button'
+                   and isinstance(keyword.value, ast.Attribute)
+                   and keyword.value.attr == '_close_btn'
+                   for keyword in call.keywords))
+        self.assertTrue(close_registration)
 
     def test_party_window_tick_releases_window_after_root_deletion(self):
         close_calls = []

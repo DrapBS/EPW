@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.39 > 3.40 (Use native close control and preserve retries)
-__version__ = 'v3.40'
+# Updated: 3.40 > 3.41 (Register desktop close button as native cancel control)
+__version__ = 'v3.41'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -4725,8 +4725,9 @@ class BetterPartyWindow(bui.Window):
             label=_special_char(bui.SpecialChar.CLOSE),
             button_type='square', autoselect=True,
             color=pal['accent'], textcolor=pal['text'],
-            on_activate_call=bui.WeakCallStrict(self.close))
+            on_activate_call=self.close)
         bui.containerwidget(edit=root,
+                            cancel_button=self._close_btn,
                             on_cancel_call=bui.WeakCallStrict(self.close_with_sound))
         self._spark_x0 = P + 6 + 40 + 12
         self._spark_y0 = hy + 11
