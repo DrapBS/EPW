@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.43 > 3.44 (Close the inbox overlay with its party window)
-__version__ = 'v3.44'
+# Updated: 3.44 > 3.45 (Add optional main-menu snowfall)
+__version__ = 'v3.45'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -302,6 +302,7 @@ _CFG_HISTORY = 'BetterParty_ServerHistory'
 _CFG_HUB_TAB = 'BetterParty_HubTab'
 _CFG_HUB_SORT = 'BetterParty_HubSort'
 _CFG_AUTO = 'BetterParty_Auto'
+_CFG_MENU_SNOW = 'BetterParty_MenuSnow'
 _CFG_SAVED_MSGS = 'BetterParty_SavedMsgs'      # list of saved chat messages
 _CFG_MUTED_PLAYERS = 'BetterParty_MutedPlayers'
 _CFG_TRANS_LANG = 'BetterParty_TransLang'      # target language for translation
@@ -387,6 +388,8 @@ _I18N: Dict[str, Dict[str, str]] = {
                     'es': 'Avisos de mención: {s}', 'fr': 'Alertes de mention : {s}'},
     'menu_greet': {'en': 'Auto-greet friends: {s}', 'ar': 'ترحيب تلقائي بالأصدقاء: {s}',
                    'es': 'Saludar amigos automáticamente: {s}', 'fr': 'Saluer les amis auto : {s}'},
+    'menu_snow': {'en': 'Menu snowfall: {s}', 'ar': 'تساقط الثلج في القائمة: {s}',
+                  'es': 'Nieve en el menú: {s}', 'fr': 'Neige au menu : {s}'},
     'menu_copyip': {'en': 'Copy IP:Port', 'ar': 'نسخ IP:Port', 'es': 'Copiar IP:Puerto', 'fr': "Copier IP:Port"},
     'menu_trans': {'en': 'Translate settings', 'ar': 'إعدادات الترجمة',
                    'es': 'Ajustes de traducción', 'fr': 'Réglages de traduction'},
@@ -2255,12 +2258,13 @@ _SETTINGS_BACKUP_VERSION = 1
 _MAX_SETTINGS_BACKUP_CHARS = 65536
 _BACKUP_SETTING_KEYS = (
     _CFG_THEME, _CFG_FX, _CFG_SPEED, _CFG_HUB_TAB, _CFG_HUB_SORT, _CFG_AUTO,
+    _CFG_MENU_SNOW,
     _CFG_SAVED_MSGS, _CFG_MUTED_PLAYERS, _CFG_TRANS_LANG, _CFG_LANG, _CFG_TEXTURE,
     _CFG_TEXTURE_NAME, _CFG_RECONNECT, _CFG_ALERTS, _CFG_QUICK, _CFG_CMDS,
     _CFG_AUTO_SEND, _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O, _CFG_TRANS_SRC_Y,
     _CFG_TRANS_TGT_Y, 'BetterParty_AutoGreet', 'PartyWindow_Wave_Colors')
 _BACKUP_BOOL_KEYS = {
-    _CFG_AUTO, _CFG_RECONNECT, _CFG_ALERTS, _CFG_AUTO_SEND,
+    _CFG_AUTO, _CFG_MENU_SNOW, _CFG_RECONNECT, _CFG_ALERTS, _CFG_AUTO_SEND,
     'BetterParty_AutoGreet'}
 _BACKUP_LIST_LIMITS = {
     _CFG_SAVED_MSGS: _MAX_SAVED_MSGS,
@@ -2555,6 +2559,7 @@ def _options_items() -> Tuple[List[str], List[str]]:
     rc = cfg.get(_CFG_RECONNECT, False)
     al = cfg.get(_CFG_ALERTS, True)
     auto_send = bool(cfg.get(_CFG_AUTO_SEND, True))
+    menu_snow = bool(cfg.get(_CFG_MENU_SNOW, True))
     try:
         ag = _fr_auto_greet_enabled()
     except Exception:
@@ -2562,7 +2567,7 @@ def _options_items() -> Tuple[List[str], List[str]]:
     tgt_o = cfg.get(_CFG_TRANS_TGT_O, 'English')
     tgt_y = cfg.get(_CFG_TRANS_TGT_Y, 'English')
     return (['profile', 'mute', 'clear', 'autosend', 'reconnect', 'alerts',
-             'autogreet', 'copyip', 'trans_settings', 'language', 'backup',
+             'autogreet', 'menu_snow', 'copyip', 'trans_settings', 'language', 'backup',
              'chat_search', 'muted_players', 'credits'],
             [_T('menu_profile'),
              _T('menu_unmute') if muted else _T('menu_mute'),
@@ -2571,6 +2576,7 @@ def _options_items() -> Tuple[List[str], List[str]]:
              _T('menu_reconnect', s=_onoff(rc)),
              _T('menu_alerts', s=_onoff(al)),
              _T('menu_greet', s=_onoff(ag)),
+             _T('menu_snow', s=_onoff(menu_snow)),
              _T('menu_copyip'),
              _T('menu_trans'),
              _T('menu_lang'),
@@ -2635,6 +2641,14 @@ def _options_choice(choice: str, party: Any = None) -> None:
                 color=(0.8, 0.9, 1))
         except Exception:
             pass
+    elif choice == 'menu_snow':
+        enabled = not bool(cfg.get(_CFG_MENU_SNOW, True))
+        cfg[_CFG_MENU_SNOW] = enabled
+        cfg.commit()
+        _epw_menu_snow_update()
+        bui.screenmessage(
+            _T('menu_snow', s=_onoff(enabled)),
+            color=(0.8, 0.9, 1.0))
     elif choice == 'copyip':
         if _L.connected and _L.addr and bui.clipboard_is_supported():
             bui.clipboard_set_text(f'{_L.addr}:{_L.port}')
@@ -6545,6 +6559,96 @@ def _fr_update_mainmenu_badge() -> None:
         pass
 
 
+_MAIN_MENU_REF: Any = None
+
+
+def _epw_menu_snow_clear(menu: Any) -> None:
+    menu._epw_snow_timer = None
+    for flake in getattr(menu, '_epw_snowflakes', ()):
+        try:
+            if flake['widget'].exists():
+                flake['widget'].delete()
+        except Exception:
+            _print_exception('Main-menu snowfall cleanup failed')
+    menu._epw_snowflakes = []
+
+
+def _epw_menu_snow_start(menu: Any) -> None:
+    global _MAIN_MENU_REF
+    try:
+        root = menu._root_widget
+        if root is None or not root.exists():
+            return
+        _MAIN_MENU_REF = weakref.ref(menu)
+        _epw_menu_snow_clear(menu)
+        if not babase.app.config.get(_CFG_MENU_SNOW, True):
+            return
+
+        width = max(1.0, float(getattr(menu, '_width', 400.0)))
+        height = max(1.0, float(getattr(menu, '_height', 200.0)))
+        flakes = []
+        menu._epw_snowflakes = flakes
+        for _ in range(16):
+            size = random.uniform(1.5, 3.2)
+            x = random.uniform(0.0, max(0.0, width - size))
+            y = random.uniform(0.0, max(0.0, height - size))
+            widget = bui.imagewidget(
+                parent=root,
+                position=(x, y),
+                size=(size, size),
+                texture=bui.gettexture('circle'),
+                color=(0.88, 0.95, 1.0),
+                opacity=random.uniform(0.16, 0.28),
+            )
+            flakes.append({
+                'widget': widget, 'x': x, 'y': y, 'size': size,
+                'speed': random.uniform(0.45, 1.15),
+                'drift': random.uniform(0.0, math.tau),
+            })
+        menu_ref = weakref.ref(menu)
+
+        def tick() -> None:
+            target = menu_ref()
+            if target is None:
+                return
+            try:
+                if (not target._root_widget.exists()
+                        or not babase.app.config.get(_CFG_MENU_SNOW, True)):
+                    _epw_menu_snow_clear(target)
+                    return
+                w = max(1.0, float(getattr(target, '_width', 400.0)))
+                h = max(1.0, float(getattr(target, '_height', 200.0)))
+                for item in target._epw_snowflakes:
+                    item['y'] -= item['speed']
+                    item['drift'] += 0.08
+                    item['x'] += math.sin(item['drift']) * 0.35
+                    if item['y'] < -item['size']:
+                        item['y'] = h
+                        item['x'] = random.uniform(
+                            0.0, max(0.0, w - item['size']))
+                    if item['x'] < -item['size']:
+                        item['x'] = w
+                    elif item['x'] > w:
+                        item['x'] = -item['size']
+                    bui.imagewidget(
+                        edit=item['widget'],
+                        position=(item['x'], item['y']))
+            except Exception:
+                _print_exception('Main-menu snowfall update failed')
+                _epw_menu_snow_clear(target)
+
+        menu._epw_snow_timer = bui.AppTimer(0.08, tick, repeat=True)
+    except Exception:
+        _print_exception('Could not start main-menu snowfall')
+        _epw_menu_snow_clear(menu)
+
+
+def _epw_menu_snow_update() -> None:
+    menu = _MAIN_MENU_REF() if _MAIN_MENU_REF is not None else None
+    if menu is not None:
+        _epw_menu_snow_start(menu)
+
+
 def _fr_add_mainmenu_button(menu) -> None:
     """Add the Inbox button inside MainMenuWindow's root widget.
 
@@ -6557,6 +6661,7 @@ def _fr_add_mainmenu_button(menu) -> None:
         root = menu._root_widget
         if root is None or not root.exists():
             return
+        _epw_menu_snow_start(menu)
 
         # -------------------------------------------------------------------
         # Reproduce the layout constants from bauiv1lib.mainmenu._refresh()

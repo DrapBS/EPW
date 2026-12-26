@@ -8,7 +8,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-<img src="https://img.shields.io/badge/VERSION-v3.44-00c8e8?style=for-the-badge" alt="Version 3.44">
+<img src="https://img.shields.io/badge/VERSION-v3.45-00c8e8?style=for-the-badge" alt="Version 3.45">
 <img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
 <img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
 <img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
@@ -52,6 +52,7 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 
 - **Custom Party Window:** redesigned layout, player list, and chat area.
 - **Animated interface:** visual particles, stars, orbs, glow, and other UI effects.
+- **Seasonal menu effect:** optional, lightweight snowfall on the main menu, with an On/Off option.
 - **Theme system:** selectable themes, random theme, automatic theme, and custom colors.
 - **Effect controls:** Off, Low, and High effect levels, with adjustable animation speed.
 - **Chat utilities:** reply, translate, save, copy, chat history, quick replies, and command shortcuts.
@@ -92,6 +93,7 @@ You can also use custom colors, random theme selection, and automatic theme swit
 
 - Open the BombSquad party window to use the redesigned interface.
 - Open the style/theme controls to select a theme or customize colors.
+- Open Options → Menu snowfall to toggle the seasonal main-menu effect.
 - Open Options → Settings backup to copy or restore EPW settings. Backups include saved messages, favorite server addresses, and muted-player IDs; keep them private.
 - Open Options → Search chat to search the current game chat buffer and saved messages; use Player filter to choose an account name. EPW does not create or retain a separate transcript.
 - Use a player's context menu to mute them locally; manage or unmute players from Options → Muted players. This only filters chat on your device.

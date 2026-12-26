@@ -6,8 +6,10 @@ import hmac
 import io
 import json
 import logging
+import math
 import os
 import pathlib
+import random
 import sys
 import tempfile
 import threading
@@ -150,6 +152,7 @@ class EPWRegressionTests(unittest.TestCase):
             '_CFG_HUB_TAB': 'BetterParty_HubTab',
             '_CFG_HUB_SORT': 'BetterParty_HubSort',
             '_CFG_AUTO': 'BetterParty_Auto',
+            '_CFG_MENU_SNOW': 'BetterParty_MenuSnow',
             '_CFG_SAVED_MSGS': 'BetterParty_SavedMsgs',
             '_CFG_MUTED_PLAYERS': 'BetterParty_MutedPlayers',
             '_CFG_TRANS_LANG': 'BetterParty_TransLang',
@@ -169,6 +172,7 @@ class EPWRegressionTests(unittest.TestCase):
                 'BetterParty_Theme', 'BetterParty_FX',
                 'BetterParty_Speed', 'BetterParty_HubTab',
                 'BetterParty_HubSort', 'BetterParty_Auto',
+                'BetterParty_MenuSnow',
                 'BetterParty_SavedMsgs', 'BetterParty_MutedPlayers',
                 'BetterParty_TransLang',
                 'BetterParty_Lang', 'BetterParty_Texture',
@@ -179,7 +183,8 @@ class EPWRegressionTests(unittest.TestCase):
                 'BetterParty_TransTgtY', 'BetterParty_AutoGreet',
                 'PartyWindow_Wave_Colors'),
             '_BACKUP_BOOL_KEYS': {
-                'BetterParty_Auto', 'BetterParty_Reconnect',
+                'BetterParty_Auto', 'BetterParty_MenuSnow',
+                'BetterParty_Reconnect',
                 'BetterParty_Alerts', 'BetterParty_AutoSend',
                 'BetterParty_AutoGreet'},
             '_BACKUP_LIST_LIMITS': {
@@ -266,6 +271,7 @@ class EPWRegressionTests(unittest.TestCase):
     def test_backup_excludes_credentials_and_restores_only_epw_favorites(self):
         config = _FakeConfig()
         config['BetterParty_Theme'] = 'Aurora'
+        config['BetterParty_MenuSnow'] = True
         config['BetterParty_SavedMsgs'] = ['Keep this private']
         config['BetterParty_MutedPlayers'] = [
             {'account': 'account-123', 'name': 'Alice'}]
@@ -283,6 +289,7 @@ class EPWRegressionTests(unittest.TestCase):
         payload = namespace['_settings_backup_json']()
         data = json.loads(payload)
         self.assertNotIn('BetterParty_FriendsAuth2', data['settings'])
+        self.assertIs(data['settings']['BetterParty_MenuSnow'], True)
         self.assertEqual(
             data['settings']['BetterParty_MutedPlayers'],
             [{'account': 'account-123', 'name': 'Alice'}])
@@ -304,6 +311,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(saved['new.example@5432']['name'], 'New EPW fav')
         self.assertEqual(config['BetterParty_FriendsAuth2'], 'do-not-export')
         self.assertEqual(config.commit_count, 1)
+        self.assertIs(config['BetterParty_MenuSnow'], True)
         self.assertEqual(
             config['BetterParty_MutedPlayers'],
             [{'account': 'account-123', 'name': 'Alice'}])
@@ -903,6 +911,115 @@ class EPWRegressionTests(unittest.TestCase):
         requests[1][2](True)
         self.assertEqual(reads, [item])
         self.assertEqual(closes, [True])
+
+    def test_menu_snow_option_toggles_and_persists(self):
+        config = _FakeConfig()
+        config['BetterParty_MenuSnow'] = True
+        config.resolve = lambda _key: False
+        refreshes = []
+        messages = []
+        namespace = {
+            'babase': types.SimpleNamespace(
+                app=types.SimpleNamespace(config=config)),
+            '_CFG_MENU_SNOW': 'BetterParty_MenuSnow',
+            '_CFG_AUTO_SEND': 'BetterParty_AutoSend',
+            '_CFG_RECONNECT': 'BetterParty_Reconnect',
+            '_CFG_ALERTS': 'BetterParty_Alerts',
+            '_CFG_TRANS_TGT_O': 'BetterParty_TransTgtO',
+            '_CFG_TRANS_TGT_Y': 'BetterParty_TransTgtY',
+            '_T': lambda key, **kwargs: (
+                f"{key}: {kwargs['s']}" if 's' in kwargs else key),
+            '_onoff': lambda value: 'On' if value else 'Off',
+            '_fr_auto_greet_enabled': lambda: True,
+            '_epw_menu_snow_update': lambda: refreshes.append(True),
+            'bui': types.SimpleNamespace(
+                screenmessage=lambda *args, **kwargs: (
+                    messages.append((args, kwargs)))),
+        }
+        _load_nodes(namespace, {'_options_items', '_options_choice'})
+
+        choices, labels = namespace['_options_items']()
+        snow_index = choices.index('menu_snow')
+        self.assertEqual(labels[snow_index], 'menu_snow: On')
+
+        namespace['_options_choice']('menu_snow')
+        self.assertIs(config['BetterParty_MenuSnow'], False)
+        self.assertEqual(config.commit_count, 1)
+        self.assertEqual(len(refreshes), 1)
+        self.assertEqual(messages[-1][0][0], 'menu_snow: Off')
+
+        namespace['_options_choice']('menu_snow')
+        self.assertIs(config['BetterParty_MenuSnow'], True)
+        self.assertEqual(config.commit_count, 2)
+        self.assertEqual(len(refreshes), 2)
+
+    def test_menu_snow_animates_and_cleans_up_when_disabled(self):
+        class FakeWidget:
+            def __init__(self):
+                self.deleted = False
+                self.edits = []
+
+            def exists(self):
+                return not self.deleted
+
+            def delete(self):
+                self.deleted = True
+
+        class FakeMenu:
+            pass
+
+        config = {'BetterParty_MenuSnow': True}
+        particles = []
+        timers = []
+
+        def imagewidget(**kwargs):
+            if 'edit' in kwargs:
+                kwargs['edit'].edits.append(kwargs)
+                return kwargs['edit']
+            particle = FakeWidget()
+            particles.append(particle)
+            return particle
+
+        class FakeTimer:
+            def __init__(self, _delay, callback, repeat):
+                self.callback = callback
+                self.repeat = repeat
+                timers.append(self)
+
+        menu = FakeMenu()
+        menu._root_widget = FakeWidget()
+        menu._width = 100
+        menu._height = 60
+        namespace = {
+            '_MAIN_MENU_REF': None,
+            '_CFG_MENU_SNOW': 'BetterParty_MenuSnow',
+            '_print_exception': lambda message: self.fail(message),
+            'babase': types.SimpleNamespace(
+                app=types.SimpleNamespace(config=config)),
+            'bui': types.SimpleNamespace(
+                gettexture=lambda _name: object(),
+                imagewidget=imagewidget,
+                AppTimer=FakeTimer),
+            'math': math,
+            'random': random,
+            'weakref': weakref,
+        }
+        _load_nodes(namespace, {
+            '_epw_menu_snow_clear', '_epw_menu_snow_start'})
+
+        namespace['_epw_menu_snow_start'](menu)
+
+        self.assertEqual(len(particles), 16)
+        self.assertTrue(timers[0].repeat)
+        self.assertIsNotNone(menu._epw_snow_timer)
+        timers[0].callback()
+        self.assertTrue(all(particle.edits for particle in particles))
+
+        config['BetterParty_MenuSnow'] = False
+        timers[0].callback()
+        self.assertTrue(all(particle.deleted for particle in particles))
+        self.assertEqual(menu._epw_snowflakes, [])
+        self.assertIsNone(menu._epw_snow_timer)
 
     def test_inbox_window_is_tracked_and_not_opened_twice(self):
         state = types.SimpleNamespace(inbox_window=None)
