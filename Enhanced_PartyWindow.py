@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.50 > 3.51 (Replace the BombSquad menu mark for Holiday)
-__version__ = 'v3.51'
+# Updated: 3.51 > 3.52 (Add winter map and logo to main menu)
+__version__ = 'v3.52'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6833,6 +6833,47 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
         _print_exception('Could not install Holiday BombSquad logo replacement')
 
 
+def _fr_install_holiday_map_hook(
+        activity_cls: Any = None, maps_module: Any = None) -> None:
+    try:
+        if activity_cls is None:
+            import bascenev1lib.mainmenu as _mainmenu_activity
+
+            activity_cls = _mainmenu_activity.MainMenuActivity
+        if maps_module is None:
+            import bascenev1lib.maps as maps_module
+        if getattr(activity_cls, '_epw_holiday_map_patch', False):
+            return
+
+        original_on_transition_in = activity_cls.on_transition_in
+
+        def _epw_on_transition_in(self, *args, **kwargs):
+            if babase.app.config.get(_CFG_THEME, 'Aurora') != 'Holiday':
+                return original_on_transition_in(self, *args, **kwargs)
+
+            original_the_pad = maps_module.ThePad
+            lake_frigid = maps_module.LakeFrigid
+
+            class _HolidayMainMenuMap:
+                @staticmethod
+                def preload():
+                    lake_frigid.preload()
+
+                def __new__(cls, main_menu_style=False):
+                    return lake_frigid()
+
+            maps_module.ThePad = _HolidayMainMenuMap
+            try:
+                return original_on_transition_in(self, *args, **kwargs)
+            finally:
+                maps_module.ThePad = original_the_pad
+
+        activity_cls.on_transition_in = _epw_on_transition_in
+        activity_cls._epw_holiday_map_patch = True
+    except Exception:
+        _print_exception('Could not install Holiday main-menu map replacement')
+
+
 def _fr_add_mainmenu_button(menu) -> None:
     """Add the Inbox button inside MainMenuWindow's root widget.
 
@@ -7046,6 +7087,7 @@ def _hot_reload() -> None:
         _install_party_window_override()
         _install_hooks()
         _fr_install_holiday_logo_hook()
+        _fr_install_holiday_map_hook()
         bui.screenmessage(f'EPW updated to {__version__} ✓', color=(0.4, 1.0, 0.6))
         bui.getsound('ding').play()
     except Exception:
@@ -7100,6 +7142,7 @@ class BetterPartyPlugin(babase.Plugin):
         _install_party_window_override()
         _fr_install_mainmenu_button()
         _fr_install_holiday_logo_hook()
+        _fr_install_holiday_map_hook()
         _fr_start()
         _fr_install_diag()
         try:

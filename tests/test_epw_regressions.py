@@ -1130,6 +1130,58 @@ class EPWRegressionTests(unittest.TestCase):
         namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
         self.assertEqual(activity._get_custom_logo_tex(), 'native-star')
 
+    def test_holiday_replaces_mainmenu_pad_with_lake_frigid(self):
+        events = []
+
+        class FakeThePad:
+            @classmethod
+            def preload(cls):
+                events.append('pad-preload')
+
+            def __init__(self, main_menu_style=False):
+                self.main_menu_style = main_menu_style
+
+        class FakeLakeFrigid:
+            @classmethod
+            def preload(cls):
+                events.append('lake-preload')
+
+            def __init__(self):
+                self.name = 'Lake Frigid'
+
+        maps_module = types.SimpleNamespace(
+            ThePad=FakeThePad,
+            LakeFrigid=FakeLakeFrigid)
+
+        class FakeMainMenuActivity:
+            def on_transition_in(self):
+                map_class = maps_module.ThePad
+                map_class.preload()
+                self.map = map_class(main_menu_style=True)
+
+        config = {'BetterParty_Theme': 'Holiday'}
+        namespace = {
+            '_CFG_THEME': 'BetterParty_Theme',
+            '_print_exception': lambda message: self.fail(message),
+            'babase': types.SimpleNamespace(
+                app=types.SimpleNamespace(config=config)),
+        }
+        _load_nodes(namespace, {'_fr_install_holiday_map_hook'})
+
+        namespace['_fr_install_holiday_map_hook'](
+            FakeMainMenuActivity, maps_module)
+        activity = FakeMainMenuActivity()
+        activity.on_transition_in()
+        self.assertIsInstance(activity.map, FakeLakeFrigid)
+        self.assertEqual(events, ['lake-preload'])
+        self.assertIs(maps_module.ThePad, FakeThePad)
+
+        config['BetterParty_Theme'] = 'Aurora'
+        activity.on_transition_in()
+        self.assertIsInstance(activity.map, FakeThePad)
+        self.assertTrue(activity.map.main_menu_style)
+        self.assertEqual(events, ['lake-preload', 'pad-preload'])
+
     def test_holiday_garland_lights_pulse_and_clear(self):
         class FakeWidget:
             def __init__(self, params):
