@@ -61,8 +61,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.10 > 3.11 (Popup menus use Invite-style buttons; friends sync failure diagnostics)
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
-# Updated: 3.44 > 3.45 (Add optional main-menu snowfall)
-__version__ = 'v3.45'
+# Updated: 3.45 > 3.46 (Make main-menu snowfall visible)
+__version__ = 'v3.46'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6588,8 +6588,8 @@ def _epw_menu_snow_start(menu: Any) -> None:
         height = max(1.0, float(getattr(menu, '_height', 200.0)))
         flakes = []
         menu._epw_snowflakes = flakes
-        for _ in range(16):
-            size = random.uniform(1.5, 3.2)
+        for _ in range(24):
+            size = random.uniform(3.5, 5.0)
             x = random.uniform(0.0, max(0.0, width - size))
             y = random.uniform(0.0, max(0.0, height - size))
             widget = bui.imagewidget(
@@ -6598,7 +6598,7 @@ def _epw_menu_snow_start(menu: Any) -> None:
                 size=(size, size),
                 texture=bui.gettexture('circle'),
                 color=(0.88, 0.95, 1.0),
-                opacity=random.uniform(0.16, 0.28),
+                opacity=random.uniform(0.55, 0.85),
             )
             flakes.append({
                 'widget': widget, 'x': x, 'y': y, 'size': size,

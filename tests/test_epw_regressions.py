@@ -955,9 +955,10 @@ class EPWRegressionTests(unittest.TestCase):
 
     def test_menu_snow_animates_and_cleans_up_when_disabled(self):
         class FakeWidget:
-            def __init__(self):
+            def __init__(self, params=None):
                 self.deleted = False
                 self.edits = []
+                self.params = params or {}
 
             def exists(self):
                 return not self.deleted
@@ -976,7 +977,7 @@ class EPWRegressionTests(unittest.TestCase):
             if 'edit' in kwargs:
                 kwargs['edit'].edits.append(kwargs)
                 return kwargs['edit']
-            particle = FakeWidget()
+            particle = FakeWidget(kwargs)
             particles.append(particle)
             return particle
 
@@ -1009,7 +1010,11 @@ class EPWRegressionTests(unittest.TestCase):
 
         namespace['_epw_menu_snow_start'](menu)
 
-        self.assertEqual(len(particles), 16)
+        self.assertEqual(len(particles), 24)
+        self.assertTrue(all(particle.params['size'][0] >= 3.5
+                            for particle in particles))
+        self.assertTrue(all(particle.params['opacity'] >= 0.55
+                            for particle in particles))
         self.assertTrue(timers[0].repeat)
         self.assertIsNotNone(menu._epw_snow_timer)
         timers[0].callback()
