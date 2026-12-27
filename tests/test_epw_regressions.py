@@ -1108,11 +1108,14 @@ class EPWRegressionTests(unittest.TestCase):
         class FakeMainMenuActivity:
             _epw_holiday_logo_patch = True
 
+            def __init__(self):
+                self._language = 'en'
+
             def _get_custom_logo_tex(self):
                 return 'legacy-logo-wrapper'
 
-            def _make_logo(self, *args, **kwargs):
-                del args, kwargs
+            def _make_logo(self, x, y, scale, delay, **kwargs):
+                self._make_logo_call = (x, y, scale, delay, kwargs)
                 self._custom_logo_tex = self._get_custom_logo_tex()
                 self._logo_node = types.SimpleNamespace(
                     scale=(2000.0, 2000.0))
@@ -1135,30 +1138,30 @@ class EPWRegressionTests(unittest.TestCase):
         with mock.patch.dict(sys.modules, {'bascenev1lib': assets_module}):
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
             activity = FakeMainMenuActivity()
-            activity._make_logo()
+            activity._make_logo(10.0, 20.0, 1.0, 0.0)
             self.assertEqual(activity._custom_logo_tex, 'asset-star')
-            self.assertEqual(activity._logo_node.scale, (0.7, 0.75))
+            self.assertEqual(activity._make_logo_call[2], 0.65)
+            self.assertNotIn('custom_texture', activity._make_logo_call[4])
             self.assertEqual(
-                FakeMainMenuActivity._epw_holiday_logo_patch_version, 4)
+                FakeMainMenuActivity._epw_holiday_logo_patch_version, 5)
 
             config['BetterParty_Theme'] = 'Aurora'
             self.assertEqual(
                 activity._get_custom_logo_tex(), 'legacy-logo-wrapper')
-            self.assertEqual(
-                activity._logo_node.scale, (2000.0, 2000.0))
+            self.assertIsNone(activity._language)
 
             config['BetterParty_Theme'] = 'Holiday'
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
             self.assertEqual(activity._get_custom_logo_tex(), 'asset-star')
-            self.assertEqual(activity._logo_node.scale, (0.7, 0.75))
+            self.assertIsNone(activity._language)
 
     def test_holiday_logo_falls_back_if_star_texture_is_unavailable(self):
         class FakeMainMenuActivity:
             def _get_custom_logo_tex(self):
                 return 'stock-logo'
 
-            def _make_logo(self, *args, **kwargs):
-                del args, kwargs
+            def _make_logo(self, x, y, scale, delay, **kwargs):
+                self._make_logo_call = (x, y, scale, delay, kwargs)
                 self._custom_logo_tex = self._get_custom_logo_tex()
                 self._logo_node = types.SimpleNamespace(
                     scale=(2000.0, 2000.0))
@@ -1178,8 +1181,9 @@ class EPWRegressionTests(unittest.TestCase):
 
         activity = FakeMainMenuActivity()
         self.assertEqual(activity._get_custom_logo_tex(), 'stock-logo')
-        activity._make_logo()
+        activity._make_logo(10.0, 20.0, 1.0, 0.0)
         self.assertEqual(activity._custom_logo_tex, 'stock-logo')
+        self.assertEqual(activity._make_logo_call[2], 1.0)
         self.assertEqual(activity._logo_node.scale, (2000.0, 2000.0))
 
     def test_holiday_replaces_mainmenu_pad_with_lake_frigid(self):

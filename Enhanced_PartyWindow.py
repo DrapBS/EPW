@@ -66,7 +66,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.53 > 3.54 (Use the verified main-menu star asset across hot reloads)
 # Updated: 3.54 > 3.55 (Use a scene texture handle for the main-menu logo)
 # Updated: 3.55 > 3.56 (Scale the Holiday star to fit the BombSquad mark)
-__version__ = 'v3.56'
+# Updated: 3.56 > 3.57 (Apply Holiday logo scale through the native animation)
+__version__ = 'v3.57'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6873,7 +6874,7 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
             activity_cls = _mainmenu_activity.MainMenuActivity
         # Use a version marker instead of a boolean here: a hot-reloaded EPW
         # module can encounter a class already patched by an older EPW copy.
-        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 4:
+        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 5:
             return
 
         current_get_logo_texture = activity_cls._get_custom_logo_tex
@@ -6885,25 +6886,22 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
             activity_cls, '_epw_holiday_logo_original_make_logo',
             current_make_logo)
 
-        def _set_holiday_logo_scale(self, holiday: bool) -> None:
-            node = getattr(self, '_logo_node', None)
-            if node is None:
-                return
-            try:
-                base_scale = getattr(
-                    self, '_epw_holiday_logo_base_scale', None)
-                if base_scale is None:
-                    base_scale = tuple(node.scale)
-                    if len(base_scale) != 2:
-                        return
-                    self._epw_holiday_logo_base_scale = base_scale
-                node.scale = (0.70, 0.75) if holiday else base_scale
-            except Exception:
-                _print_exception('Could not size Holiday logo mark')
-
         def _epw_get_custom_logo_tex(self):
             holiday = (
                 babase.app.config.get(_CFG_THEME, 'Aurora') == 'Holiday')
+            previous_theme = getattr(
+                self, '_epw_holiday_logo_theme', None)
+            self._epw_holiday_logo_theme = 'Holiday' if holiday else 'default'
+            if (previous_theme is not None
+                    and previous_theme != self._epw_holiday_logo_theme):
+                # The native update path rebuilds the wordmark when the
+                # language changes. Reuse that path so the logo's scale
+                # animation is recreated for the newly selected theme.
+                self._language = None
+            elif (previous_theme is None
+                    and getattr(self, '_logo_node', None) is not None):
+                # A hot reload can patch an already-running menu activity.
+                self._language = None
             if holiday:
                 try:
                     # This is assigned to a scene image node, so return a
@@ -6912,11 +6910,9 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
 
                     texture = _scene_assets.textures.star
                     self._epw_holiday_logo_texture_active = True
-                    _set_holiday_logo_scale(self, True)
                     return texture
                 except Exception:
                     self._epw_holiday_logo_texture_active = False
-                    _set_holiday_logo_scale(self, False)
                     if not getattr(
                             self, '_epw_holiday_logo_error_logged', False):
                         self._epw_holiday_logo_error_logged = True
@@ -6924,23 +6920,37 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
                             'Could not load Holiday logo star texture')
             else:
                 self._epw_holiday_logo_texture_active = False
-                _set_holiday_logo_scale(self, False)
             return original_get_logo_texture(self)
 
         def _epw_make_logo(self, *args, **kwargs):
-            result = original_make_logo(self, *args, **kwargs)
             if (kwargs.get('custom_texture') is None
-                    and getattr(
-                        self, '_epw_holiday_logo_texture_active', False)):
-                _set_holiday_logo_scale(self, True)
-            return result
+                    and babase.app.config.get(_CFG_THEME, 'Aurora')
+                    == 'Holiday'):
+                try:
+                    # Scale the value that the native logo animation drives;
+                    # assigning node.scale after creation is overwritten by
+                    # that animation's connected combine node.
+                    from bascenev1lib import _classicassets as _scene_assets
+
+                    if _scene_assets.textures.star is not None:
+                        scale_factor = 0.65
+                        if len(args) >= 3:
+                            args = list(args)
+                            args[2] *= scale_factor
+                            args = tuple(args)
+                        elif 'scale' in kwargs:
+                            kwargs = dict(kwargs)
+                            kwargs['scale'] *= scale_factor
+                except Exception:
+                    pass
+            return original_make_logo(self, *args, **kwargs)
 
         activity_cls._get_custom_logo_tex = _epw_get_custom_logo_tex
         activity_cls._make_logo = _epw_make_logo
         activity_cls._epw_holiday_logo_patch = True
         activity_cls._epw_holiday_logo_original = original_get_logo_texture
         activity_cls._epw_holiday_logo_original_make_logo = original_make_logo
-        activity_cls._epw_holiday_logo_patch_version = 4
+        activity_cls._epw_holiday_logo_patch_version = 5
     except Exception:
         _print_exception('Could not install Holiday BombSquad logo replacement')
 
