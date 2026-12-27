@@ -1111,6 +1111,12 @@ class EPWRegressionTests(unittest.TestCase):
             def _get_custom_logo_tex(self):
                 return 'legacy-logo-wrapper'
 
+            def _make_logo(self, *args, **kwargs):
+                del args, kwargs
+                self._custom_logo_tex = self._get_custom_logo_tex()
+                self._logo_node = types.SimpleNamespace(
+                    scale=(2000.0, 2000.0))
+
         config = {'BetterParty_Theme': 'Holiday'}
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
@@ -1129,22 +1135,33 @@ class EPWRegressionTests(unittest.TestCase):
         with mock.patch.dict(sys.modules, {'bascenev1lib': assets_module}):
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
             activity = FakeMainMenuActivity()
-            self.assertEqual(activity._get_custom_logo_tex(), 'asset-star')
+            activity._make_logo()
+            self.assertEqual(activity._custom_logo_tex, 'asset-star')
+            self.assertEqual(activity._logo_node.scale, (0.7, 0.75))
             self.assertEqual(
-                FakeMainMenuActivity._epw_holiday_logo_patch_version, 3)
+                FakeMainMenuActivity._epw_holiday_logo_patch_version, 4)
 
             config['BetterParty_Theme'] = 'Aurora'
             self.assertEqual(
                 activity._get_custom_logo_tex(), 'legacy-logo-wrapper')
+            self.assertEqual(
+                activity._logo_node.scale, (2000.0, 2000.0))
 
             config['BetterParty_Theme'] = 'Holiday'
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
             self.assertEqual(activity._get_custom_logo_tex(), 'asset-star')
+            self.assertEqual(activity._logo_node.scale, (0.7, 0.75))
 
     def test_holiday_logo_falls_back_if_star_texture_is_unavailable(self):
         class FakeMainMenuActivity:
             def _get_custom_logo_tex(self):
                 return 'stock-logo'
+
+            def _make_logo(self, *args, **kwargs):
+                del args, kwargs
+                self._custom_logo_tex = self._get_custom_logo_tex()
+                self._logo_node = types.SimpleNamespace(
+                    scale=(2000.0, 2000.0))
 
         config = {'BetterParty_Theme': 'Holiday'}
         bui = types.SimpleNamespace(
@@ -1159,8 +1176,11 @@ class EPWRegressionTests(unittest.TestCase):
         _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
         namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
 
-        self.assertEqual(FakeMainMenuActivity()._get_custom_logo_tex(),
-                         'stock-logo')
+        activity = FakeMainMenuActivity()
+        self.assertEqual(activity._get_custom_logo_tex(), 'stock-logo')
+        activity._make_logo()
+        self.assertEqual(activity._custom_logo_tex, 'stock-logo')
+        self.assertEqual(activity._logo_node.scale, (2000.0, 2000.0))
 
     def test_holiday_replaces_mainmenu_pad_with_lake_frigid(self):
         events = []
