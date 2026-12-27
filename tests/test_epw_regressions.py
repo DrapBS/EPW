@@ -1130,6 +1130,27 @@ class EPWRegressionTests(unittest.TestCase):
         namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
         self.assertEqual(activity._get_custom_logo_tex(), 'native-star')
 
+    def test_holiday_logo_falls_back_if_star_texture_is_unavailable(self):
+        class FakeMainMenuActivity:
+            def _get_custom_logo_tex(self):
+                return 'stock-logo'
+
+        config = {'BetterParty_Theme': 'Holiday'}
+        bui = types.SimpleNamespace(
+            gettexture=lambda _name: (_ for _ in ()).throw(KeyError('star')))
+        namespace = {
+            '_CFG_THEME': 'BetterParty_Theme',
+            '_print_exception': lambda _message: None,
+            'babase': types.SimpleNamespace(
+                app=types.SimpleNamespace(config=config)),
+            'bui': bui,
+        }
+        _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
+        namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
+
+        self.assertEqual(FakeMainMenuActivity()._get_custom_logo_tex(),
+                         'stock-logo')
+
     def test_holiday_replaces_mainmenu_pad_with_lake_frigid(self):
         events = []
 
@@ -1262,6 +1283,95 @@ class EPWRegressionTests(unittest.TestCase):
 
         self.assertEqual(opened, [True])
         self.assertIsInstance(state.inbox_window, FakeInboxWindow)
+
+    def test_check_it_out_opens_chat_without_a_party_window(self):
+        friend = {'key': 'friend-key', 'name': 'Friend'}
+        opened = []
+        reads = []
+        finishes = []
+        state = types.SimpleNamespace(
+            party=None,
+            find=lambda key: friend if key == 'friend-key' else None)
+        namespace = {
+            '_FR': state,
+            '_fr_open_chat': lambda party, target: opened.append(
+                (party, target)),
+        }
+        _load_friend_nodes(namespace, {'_fr_open_inbox_chat'})
+        _load_friend_method(namespace, '_FrInboxAlert', '_open_chat')
+        _load_friend_method(namespace, '_FrInboxWindow', '_open')
+
+        alert = types.SimpleNamespace(
+            _peer='friend-key', _finish=lambda: finishes.append(True))
+        namespace['_open_chat'](alert)
+        item = {'p': 'friend-key'}
+        inbox = types.SimpleNamespace(
+            _read=lambda value: reads.append(value),
+            close=lambda: finishes.append('closed'))
+        namespace['_open'](inbox, item)
+
+        self.assertEqual(opened, [(None, friend), (None, friend)])
+        self.assertEqual(finishes, [True, 'closed'])
+        self.assertEqual(reads, [item])
+
+    def test_check_it_out_refreshes_missing_friend_before_opening_chat(self):
+        friend = {'key': 'friend-key', 'name': 'Friend'}
+        opened = []
+        state = types.SimpleNamespace(party=None, friend=None)
+        state.find = lambda key: (
+            state.friend if key == 'friend-key' else None)
+
+        def refresh(callback):
+            state.friend = friend
+            callback({'status': 200})
+
+        state.refresh_friends = refresh
+        namespace = {
+            '_FR': state,
+            '_fr_open_chat': lambda party, target: opened.append(
+                (party, target)),
+            'bui': types.SimpleNamespace(
+                screenmessage=lambda *args, **kwargs: None),
+        }
+        _load_friend_nodes(namespace, {'_fr_open_inbox_chat'})
+
+        namespace['_fr_open_inbox_chat']('friend-key')
+
+        self.assertEqual(opened, [(None, friend)])
+
+    def test_profile_close_control_is_at_right_of_centered_title(self):
+        friends_tree = ast.parse(_friends_source())
+        profile_class = next(
+            node for node in friends_tree.body
+            if isinstance(node, ast.ClassDef) and node.name == '_FrProfile')
+        init = next(
+            node for node in profile_class.body
+            if isinstance(node, ast.FunctionDef) and node.name == '__init__')
+        close_button = next(
+            node for node in ast.walk(init)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == 'buttonwidget'
+            and any(keyword.arg == 'icon' for keyword in node.keywords))
+        close_position = next(
+            keyword.value for keyword in close_button.keywords
+            if keyword.arg == 'position')
+        title = next(
+            node for node in ast.walk(init)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == 'self'
+            and node.func.attr == 'text'
+            and any(keyword.arg == 'text'
+                    and isinstance(keyword.value, ast.IfExp)
+                    for keyword in node.keywords))
+        title_position = next(
+            keyword.value for keyword in title.keywords
+            if keyword.arg == 'position')
+
+        self.assertEqual(ast.unparse(close_position.elts[0]), 'W - 56')
+        self.assertEqual(ast.unparse(title_position.elts[0]), 'W / 2')
 
     def test_overlay_close_releases_tracked_inbox_reference(self):
         class FakeOverlay:
