@@ -68,7 +68,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.55 > 3.56 (Scale the Holiday star to fit the BombSquad mark)
 # Updated: 3.56 > 3.57 (Apply Holiday logo scale through the native animation)
 # Updated: 3.57 > 3.58 (Fill the Holiday menu scene background)
-__version__ = 'v3.58'
+# Updated: 3.58 > 3.59 (Use the menu-sized map for the Holiday theme)
+__version__ = 'v3.59'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6963,8 +6964,7 @@ def _fr_install_holiday_map_hook(
             import bascenev1lib.mainmenu as _mainmenu_activity
 
             activity_cls = _mainmenu_activity.MainMenuActivity
-        if maps_module is None:
-            import bascenev1lib.maps as maps_module
+        del maps_module
         if getattr(activity_cls, '_epw_holiday_map_patch', False):
             return
 
@@ -6973,39 +6973,15 @@ def _fr_install_holiday_map_hook(
         def _epw_on_transition_in(self, *args, **kwargs):
             if babase.app.config.get(_CFG_THEME, 'Aurora') != 'Holiday':
                 return original_on_transition_in(self, *args, **kwargs)
-
-            original_the_pad = maps_module.ThePad
-            lake_frigid = maps_module.LakeFrigid
-
-            class _HolidayMainMenuMap(lake_frigid):
-                """Use Lake Frigid with the standard full-screen menu sky."""
-
-                @classmethod
-                def on_preload(cls):
-                    data = dict(lake_frigid.on_preload())
-                    pad_data = original_the_pad.on_preload()
-                    data['menu_bgmesh'] = pad_data['bgmesh']
-                    data['menu_bgtex'] = pad_data['bgtex']
-                    return data
-
-                def __init__(self, main_menu_style=False):
-                    del main_menu_style
-                    super().__init__()
-                    self.background = bs.newnode(
-                        'terrain',
-                        attrs={
-                            'mesh': self.preloaddata['menu_bgmesh'],
-                            'lighting': False,
-                            'background': True,
-                            'color_texture': self.preloaddata['menu_bgtex'],
-                        },
-                    )
-
-            maps_module.ThePad = _HolidayMainMenuMap
-            try:
-                return original_on_transition_in(self, *args, **kwargs)
-            finally:
-                maps_module.ThePad = original_the_pad
+            result = original_on_transition_in(self, *args, **kwargs)
+            # Keep the game's main-menu-specific map framing and give it a
+            # subtle icy color grade. Gameplay maps do not fit this camera.
+            gnode = self.globalsnode
+            gnode.tint = (0.96, 0.99, 1.06)
+            gnode.ambient_color = (1.0, 1.02, 1.08)
+            gnode.vignette_outer = (0.62, 0.70, 0.84)
+            gnode.vignette_inner = (0.96, 0.98, 1.0)
+            return result
 
         activity_cls.on_transition_in = _epw_on_transition_in
         activity_cls._epw_holiday_map_patch = True
