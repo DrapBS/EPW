@@ -1194,6 +1194,12 @@ class EPWRegressionTests(unittest.TestCase):
             def preload(cls):
                 events.append('pad-preload')
 
+            @classmethod
+            def on_preload(cls):
+                del cls
+                events.append('pad-assets')
+                return {'bgmesh': 'menu-bgmesh', 'bgtex': 'menu-bgtex'}
+
             def __init__(self, main_menu_style=False):
                 self.main_menu_style = main_menu_style
 
@@ -1201,9 +1207,17 @@ class EPWRegressionTests(unittest.TestCase):
             @classmethod
             def preload(cls):
                 events.append('lake-preload')
+                cls._preload_data = cls.on_preload()
+
+            @classmethod
+            def on_preload(cls):
+                del cls
+                events.append('lake-assets')
+                return {'mesh': 'lake-mesh'}
 
             def __init__(self):
                 self.name = 'Lake Frigid'
+                self.preloaddata = type(self)._preload_data
 
         maps_module = types.SimpleNamespace(
             ThePad=FakeThePad,
@@ -1215,10 +1229,18 @@ class EPWRegressionTests(unittest.TestCase):
                 map_class.preload()
                 self.map = map_class(main_menu_style=True)
 
+        background_nodes = []
+
+        def newnode(node_type, *, attrs):
+            node = types.SimpleNamespace(node_type=node_type, attrs=attrs)
+            background_nodes.append(node)
+            return node
+
         config = {'BetterParty_Theme': 'Holiday'}
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
             '_print_exception': lambda message: self.fail(message),
+            'bs': types.SimpleNamespace(newnode=newnode),
             'babase': types.SimpleNamespace(
                 app=types.SimpleNamespace(config=config)),
         }
@@ -1229,14 +1251,20 @@ class EPWRegressionTests(unittest.TestCase):
         activity = FakeMainMenuActivity()
         activity.on_transition_in()
         self.assertIsInstance(activity.map, FakeLakeFrigid)
-        self.assertEqual(events, ['lake-preload'])
+        self.assertEqual(
+            events, ['lake-preload', 'lake-assets', 'pad-assets'])
+        self.assertEqual(len(background_nodes), 1)
+        self.assertEqual(background_nodes[0].node_type, 'terrain')
+        self.assertTrue(background_nodes[0].attrs['background'])
+        self.assertEqual(background_nodes[0].attrs['mesh'], 'menu-bgmesh')
+        self.assertEqual(background_nodes[0].attrs['color_texture'], 'menu-bgtex')
         self.assertIs(maps_module.ThePad, FakeThePad)
 
         config['BetterParty_Theme'] = 'Aurora'
         activity.on_transition_in()
         self.assertIsInstance(activity.map, FakeThePad)
         self.assertTrue(activity.map.main_menu_style)
-        self.assertEqual(events, ['lake-preload', 'pad-preload'])
+        self.assertEqual(events[-1], 'pad-preload')
 
     def test_holiday_garland_lights_pulse_and_clear(self):
         class FakeWidget:

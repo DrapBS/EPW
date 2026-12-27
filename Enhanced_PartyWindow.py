@@ -67,7 +67,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.54 > 3.55 (Use a scene texture handle for the main-menu logo)
 # Updated: 3.55 > 3.56 (Scale the Holiday star to fit the BombSquad mark)
 # Updated: 3.56 > 3.57 (Apply Holiday logo scale through the native animation)
-__version__ = 'v3.57'
+# Updated: 3.57 > 3.58 (Fill the Holiday menu scene background)
+__version__ = 'v3.58'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6976,13 +6977,29 @@ def _fr_install_holiday_map_hook(
             original_the_pad = maps_module.ThePad
             lake_frigid = maps_module.LakeFrigid
 
-            class _HolidayMainMenuMap:
-                @staticmethod
-                def preload():
-                    lake_frigid.preload()
+            class _HolidayMainMenuMap(lake_frigid):
+                """Use Lake Frigid with the standard full-screen menu sky."""
 
-                def __new__(cls, main_menu_style=False):
-                    return lake_frigid()
+                @classmethod
+                def on_preload(cls):
+                    data = dict(lake_frigid.on_preload())
+                    pad_data = original_the_pad.on_preload()
+                    data['menu_bgmesh'] = pad_data['bgmesh']
+                    data['menu_bgtex'] = pad_data['bgtex']
+                    return data
+
+                def __init__(self, main_menu_style=False):
+                    del main_menu_style
+                    super().__init__()
+                    self.background = bs.newnode(
+                        'terrain',
+                        attrs={
+                            'mesh': self.preloaddata['menu_bgmesh'],
+                            'lighting': False,
+                            'background': True,
+                            'color_texture': self.preloaddata['menu_bgtex'],
+                        },
+                    )
 
             maps_module.ThePad = _HolidayMainMenuMap
             try:
