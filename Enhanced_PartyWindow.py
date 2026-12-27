@@ -63,7 +63,9 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
 # Updated: 3.51 > 3.52 (Add winter map and logo to main menu)
 # Updated: 3.52 > 3.53 (Fix inbox chat navigation; align profile close; guard holiday logo texture)
-__version__ = 'v3.53'
+# Updated: 3.53 > 3.54 (Use the verified main-menu star asset across hot reloads)
+# Updated: 3.54 > 3.55 (Use a scene texture handle for the main-menu logo)
+__version__ = 'v3.55'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6868,21 +6870,33 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
             import bascenev1lib.mainmenu as _mainmenu_activity
 
             activity_cls = _mainmenu_activity.MainMenuActivity
-        if getattr(activity_cls, '_epw_holiday_logo_patch', False):
+        # Use a version marker instead of a boolean here: a hot-reloaded EPW
+        # module can encounter a class already patched by an older EPW copy.
+        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 3:
             return
 
-        original_get_logo_texture = activity_cls._get_custom_logo_tex
+        current_get_logo_texture = activity_cls._get_custom_logo_tex
+        original_get_logo_texture = getattr(
+            activity_cls, '_epw_holiday_logo_original',
+            current_get_logo_texture)
 
         def _epw_get_custom_logo_tex(self):
             if babase.app.config.get(_CFG_THEME, 'Aurora') == 'Holiday':
                 try:
-                    return bui.gettexture('star')
+                    # This is assigned to a scene image node, so return a
+                    # bascenev1.TextureHandle (not a bauiv1.TextureHandle).
+                    from bascenev1lib import _classicassets as _scene_assets
+
+                    return _scene_assets.textures.star
                 except Exception:
-                    pass
+                    _print_exception(
+                        'Could not load Holiday logo star texture')
             return original_get_logo_texture(self)
 
         activity_cls._get_custom_logo_tex = _epw_get_custom_logo_tex
         activity_cls._epw_holiday_logo_patch = True
+        activity_cls._epw_holiday_logo_original = original_get_logo_texture
+        activity_cls._epw_holiday_logo_patch_version = 3
     except Exception:
         _print_exception('Could not install Holiday BombSquad logo replacement')
 

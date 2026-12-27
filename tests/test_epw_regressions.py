@@ -18,6 +18,7 @@ import textwrap
 import types
 import traceback
 import unittest
+from unittest import mock
 import weakref
 import zlib
 from logging.handlers import RotatingFileHandler
@@ -1105,8 +1106,10 @@ class EPWRegressionTests(unittest.TestCase):
 
     def test_holiday_replaces_native_bombsquad_logo_mark(self):
         class FakeMainMenuActivity:
+            _epw_holiday_logo_patch = True
+
             def _get_custom_logo_tex(self):
-                return 'stock-logo'
+                return 'legacy-logo-wrapper'
 
         config = {'BetterParty_Theme': 'Holiday'}
         namespace = {
@@ -1117,18 +1120,26 @@ class EPWRegressionTests(unittest.TestCase):
             'bui': types.SimpleNamespace(
                 gettexture=lambda texture: 'native-' + texture),
         }
+        assets_module = types.ModuleType('bascenev1lib')
+        assets_module.__path__ = []
+        assets_module._classicassets = types.SimpleNamespace(
+            textures=types.SimpleNamespace(star='asset-star'))
         _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
 
-        namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
-        activity = FakeMainMenuActivity()
-        self.assertEqual(activity._get_custom_logo_tex(), 'native-star')
+        with mock.patch.dict(sys.modules, {'bascenev1lib': assets_module}):
+            namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
+            activity = FakeMainMenuActivity()
+            self.assertEqual(activity._get_custom_logo_tex(), 'asset-star')
+            self.assertEqual(
+                FakeMainMenuActivity._epw_holiday_logo_patch_version, 3)
 
-        config['BetterParty_Theme'] = 'Aurora'
-        self.assertEqual(activity._get_custom_logo_tex(), 'stock-logo')
+            config['BetterParty_Theme'] = 'Aurora'
+            self.assertEqual(
+                activity._get_custom_logo_tex(), 'legacy-logo-wrapper')
 
-        config['BetterParty_Theme'] = 'Holiday'
-        namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
-        self.assertEqual(activity._get_custom_logo_tex(), 'native-star')
+            config['BetterParty_Theme'] = 'Holiday'
+            namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
+            self.assertEqual(activity._get_custom_logo_tex(), 'asset-star')
 
     def test_holiday_logo_falls_back_if_star_texture_is_unavailable(self):
         class FakeMainMenuActivity:
