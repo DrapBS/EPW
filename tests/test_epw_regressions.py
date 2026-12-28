@@ -1186,7 +1186,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(activity._make_logo_call[2], 1.0)
         self.assertEqual(activity._logo_node.scale, (2000.0, 2000.0))
 
-    def test_holiday_uses_fitted_pad_with_lake_frigid_backdrop(self):
+    def test_holiday_replaces_pad_with_scaled_lake_frigid_scene(self):
         events = []
 
         class FakeThePad:
@@ -1203,11 +1203,35 @@ class EPWRegressionTests(unittest.TestCase):
             def __init__(self, main_menu_style=False):
                 self.main_menu_style = main_menu_style
 
+        class FakeLakeFrigid:
+            @classmethod
+            def preload(cls):
+                events.append('lake-preload')
+                cls._preload_data = cls.on_preload()
+
+            @classmethod
+            def on_preload(cls):
+                del cls
+                events.append('lake-assets')
+                return {'mesh': 'lake-mesh'}
+
+            def __init__(self):
+                self.preloaddata = type(self)._preload_data
+                self.floor = bs.newnode('terrain', attrs={'mesh': 'lake-floor'})
+                self.top = bs.newnode('terrain', attrs={'mesh': 'lake-top'})
+
         maps_module = types.SimpleNamespace(
-            ThePad=FakeThePad)
+            ThePad=FakeThePad, LakeFrigid=FakeLakeFrigid)
 
         globalsnode = types.SimpleNamespace()
-        background = types.SimpleNamespace(color_texture='menu-background')
+        created_nodes = []
+
+        def newnode(node_type, *, attrs):
+            node = types.SimpleNamespace(node_type=node_type, attrs=dict(attrs))
+            created_nodes.append(node)
+            return node
+
+        bs = types.SimpleNamespace(newnode=newnode)
 
         class FakeMainMenuActivity:
             _epw_holiday_map_patch = True  # Simulate the legacy bool marker.
@@ -1219,7 +1243,6 @@ class EPWRegressionTests(unittest.TestCase):
                 map_class = maps_module.ThePad
                 map_class.preload()
                 self.map = map_class(main_menu_style=True)
-                self.map.background = background
 
         config = {'BetterParty_Theme': 'Holiday'}
         winter_texture_handle = types.SimpleNamespace(
@@ -1227,31 +1250,39 @@ class EPWRegressionTests(unittest.TestCase):
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
             '_print_exception': lambda message: self.fail(message),
+            'bs': bs,
             'babase': types.SimpleNamespace(
                 app=types.SimpleNamespace(config=config)),
         }
         _load_nodes(namespace, {'_fr_install_holiday_map_hook'})
 
         namespace['_fr_install_holiday_map_hook'](
-            FakeMainMenuActivity, winter_texture_handle)
+            FakeMainMenuActivity,
+            winter_texture_handle=winter_texture_handle,
+            maps_module=maps_module)
         activity = FakeMainMenuActivity()
         activity.on_transition_in()
-        self.assertIsInstance(activity.map, FakeThePad)
-        self.assertTrue(activity.map.main_menu_style)
-        self.assertEqual(events, ['pad-preload'])
+        self.assertIsInstance(activity.map, FakeLakeFrigid)
+        self.assertEqual(events, ['lake-preload', 'lake-assets', 'pad-assets'])
+        self.assertEqual(created_nodes[0].attrs['scale'], (0.72, 0.72, 0.72))
+        self.assertEqual(created_nodes[1].attrs['scale'], (0.72, 0.72, 0.72))
+        self.assertEqual(created_nodes[2].attrs['mesh'], 'menu-bgmesh')
+        self.assertEqual(
+            created_nodes[2].attrs['color_texture'], 'lake-frigid-preview')
+        self.assertEqual(created_nodes[2].attrs['color'], (0.62, 0.72, 0.94))
+        self.assertIs(activity.map.background, created_nodes[2])
         self.assertEqual(globalsnode.tint, (0.96, 0.99, 1.06))
         self.assertEqual(globalsnode.ambient_color, (1.0, 1.02, 1.08))
         self.assertEqual(globalsnode.vignette_outer, (0.62, 0.70, 0.84))
         self.assertEqual(globalsnode.vignette_inner, (0.96, 0.98, 1.0))
-        self.assertEqual(background.color_texture, 'lake-frigid-preview')
         self.assertIs(maps_module.ThePad, FakeThePad)
-        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 2)
+        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 3)
 
         config['BetterParty_Theme'] = 'Aurora'
         activity.on_transition_in()
         self.assertIsInstance(activity.map, FakeThePad)
         self.assertTrue(activity.map.main_menu_style)
-        self.assertEqual(events, ['pad-preload', 'pad-preload'])
+        self.assertEqual(events[-1], 'pad-preload')
 
     def test_holiday_garland_lights_pulse_and_clear(self):
         class FakeWidget:
