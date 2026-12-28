@@ -69,7 +69,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.56 > 3.57 (Apply Holiday logo scale through the native animation)
 # Updated: 3.57 > 3.58 (Fill the Holiday menu scene background)
 # Updated: 3.58 > 3.59 (Use the menu-sized map for the Holiday theme)
-__version__ = 'v3.59'
+# Updated: 3.59 > 3.60 (Add Lake Frigid scenery to the fitted menu scene)
+__version__ = 'v3.60'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6958,13 +6959,13 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
 
 
 def _fr_install_holiday_map_hook(
-        activity_cls: Any = None, maps_module: Any = None) -> None:
+        activity_cls: Any = None,
+        winter_texture_handle: Any = None) -> None:
     try:
         if activity_cls is None:
             import bascenev1lib.mainmenu as _mainmenu_activity
 
             activity_cls = _mainmenu_activity.MainMenuActivity
-        del maps_module
         if getattr(activity_cls, '_epw_holiday_map_patch', False):
             return
 
@@ -6981,6 +6982,22 @@ def _fr_install_holiday_map_hook(
             gnode.ambient_color = (1.0, 1.02, 1.08)
             gnode.vignette_outer = (0.62, 0.70, 0.84)
             gnode.vignette_inner = (0.96, 0.98, 1.0)
+            try:
+                if winter_texture_handle is None:
+                    from bascenev1lib import (
+                        _classiccatalogassets as _scene_catalog_assets)
+
+                    texture_handle = (
+                        _scene_catalog_assets.textures.lake_frigid_preview)
+                else:
+                    texture_handle = winter_texture_handle
+                background = getattr(getattr(self, 'map', None),
+                                     'background', None)
+                if background is not None:
+                    background.color_texture = texture_handle.get()
+            except Exception:
+                _print_exception(
+                    'Could not load the Holiday winter menu backdrop')
             return result
 
         activity_cls.on_transition_in = _epw_on_transition_in

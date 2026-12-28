@@ -1186,7 +1186,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(activity._make_logo_call[2], 1.0)
         self.assertEqual(activity._logo_node.scale, (2000.0, 2000.0))
 
-    def test_holiday_keeps_mainmenu_pad_and_applies_icy_tint(self):
+    def test_holiday_uses_fitted_pad_with_lake_frigid_backdrop(self):
         events = []
 
         class FakeThePad:
@@ -1207,6 +1207,7 @@ class EPWRegressionTests(unittest.TestCase):
             ThePad=FakeThePad)
 
         globalsnode = types.SimpleNamespace()
+        background = types.SimpleNamespace(color_texture='menu-background')
 
         class FakeMainMenuActivity:
             def __init__(self):
@@ -1216,8 +1217,11 @@ class EPWRegressionTests(unittest.TestCase):
                 map_class = maps_module.ThePad
                 map_class.preload()
                 self.map = map_class(main_menu_style=True)
+                self.map.background = background
 
         config = {'BetterParty_Theme': 'Holiday'}
+        winter_texture_handle = types.SimpleNamespace(
+            get=lambda: 'lake-frigid-preview')
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
             '_print_exception': lambda message: self.fail(message),
@@ -1227,7 +1231,7 @@ class EPWRegressionTests(unittest.TestCase):
         _load_nodes(namespace, {'_fr_install_holiday_map_hook'})
 
         namespace['_fr_install_holiday_map_hook'](
-            FakeMainMenuActivity, maps_module)
+            FakeMainMenuActivity, winter_texture_handle)
         activity = FakeMainMenuActivity()
         activity.on_transition_in()
         self.assertIsInstance(activity.map, FakeThePad)
@@ -1237,6 +1241,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(globalsnode.ambient_color, (1.0, 1.02, 1.08))
         self.assertEqual(globalsnode.vignette_outer, (0.62, 0.70, 0.84))
         self.assertEqual(globalsnode.vignette_inner, (0.96, 0.98, 1.0))
+        self.assertEqual(background.color_texture, 'lake-frigid-preview')
         self.assertIs(maps_module.ThePad, FakeThePad)
 
         config['BetterParty_Theme'] = 'Aurora'
