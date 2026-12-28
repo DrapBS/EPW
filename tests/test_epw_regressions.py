@@ -1210,6 +1210,8 @@ class EPWRegressionTests(unittest.TestCase):
         background = types.SimpleNamespace(color_texture='menu-background')
 
         class FakeMainMenuActivity:
+            _epw_holiday_map_patch = True  # Simulate the legacy bool marker.
+
             def __init__(self):
                 self.globalsnode = globalsnode
 
@@ -1243,6 +1245,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(globalsnode.vignette_inner, (0.96, 0.98, 1.0))
         self.assertEqual(background.color_texture, 'lake-frigid-preview')
         self.assertIs(maps_module.ThePad, FakeThePad)
+        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 2)
 
         config['BetterParty_Theme'] = 'Aurora'
         activity.on_transition_in()

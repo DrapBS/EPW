@@ -70,7 +70,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.57 > 3.58 (Fill the Holiday menu scene background)
 # Updated: 3.58 > 3.59 (Use the menu-sized map for the Holiday theme)
 # Updated: 3.59 > 3.60 (Add Lake Frigid scenery to the fitted menu scene)
-__version__ = 'v3.60'
+# Updated: 3.60 > 3.61 (Upgrade the Holiday map hook during hot reload)
+__version__ = 'v3.61'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6966,7 +6967,7 @@ def _fr_install_holiday_map_hook(
             import bascenev1lib.mainmenu as _mainmenu_activity
 
             activity_cls = _mainmenu_activity.MainMenuActivity
-        if getattr(activity_cls, '_epw_holiday_map_patch', False):
+        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 2:
             return
 
         original_on_transition_in = activity_cls.on_transition_in
@@ -7002,6 +7003,8 @@ def _fr_install_holiday_map_hook(
 
         activity_cls.on_transition_in = _epw_on_transition_in
         activity_cls._epw_holiday_map_patch = True
+        activity_cls._epw_holiday_map_patch_version = 2
+        activity_cls._epw_holiday_map_original = original_on_transition_in
     except Exception:
         _print_exception('Could not install Holiday main-menu map replacement')
 
