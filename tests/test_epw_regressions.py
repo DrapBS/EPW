@@ -1186,39 +1186,39 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(activity._make_logo_call[2], 1.0)
         self.assertEqual(activity._logo_node.scale, (2000.0, 2000.0))
 
-    def test_holiday_replaces_pad_with_scaled_lake_frigid_scene(self):
+    def test_holiday_retextures_menu_pad_for_winter(self):
         events = []
 
         class FakeThePad:
             @classmethod
             def preload(cls):
                 events.append('pad-preload')
-
-            @classmethod
-            def on_preload(cls):
-                del cls
-                events.append('pad-assets')
-                return {'bgmesh': 'menu-bgmesh', 'bgtex': 'menu-bgtex'}
-
-            def __init__(self, main_menu_style=False):
-                self.main_menu_style = main_menu_style
-
-        class FakeLakeFrigid:
-            @classmethod
-            def preload(cls):
-                events.append('lake-preload')
                 cls._preload_data = cls.on_preload()
 
             @classmethod
             def on_preload(cls):
                 del cls
-                events.append('lake-assets')
-                return {'mesh': 'lake-mesh'}
+                events.append('pad-assets')
+                return {
+                    'mesh': 'pad-mesh', 'tex': 'wood-texture',
+                    'bgmesh': 'menu-bgmesh', 'bgtex': 'menu-bgtex'}
 
-            def __init__(self):
+            def __init__(self, main_menu_style=False):
+                self.main_menu_style = main_menu_style
                 self.preloaddata = type(self)._preload_data
-                self.floor = bs.newnode('terrain', attrs={'mesh': 'lake-floor'})
-                self.top = bs.newnode('terrain', attrs={'mesh': 'lake-top'})
+                self.node = bs.newnode('terrain', attrs={
+                    'mesh': self.preloaddata['mesh'],
+                    'color_texture': self.preloaddata['tex']})
+                self.background = bs.newnode('terrain', attrs={
+                    'mesh': self.preloaddata['bgmesh'],
+                    'color_texture': self.preloaddata['bgtex']})
+
+        class FakeLakeFrigid:
+            @classmethod
+            def on_preload(cls):
+                del cls
+                events.append('lake-assets')
+                return {'tex': 'lake-frigid-texture'}
 
         maps_module = types.SimpleNamespace(
             ThePad=FakeThePad, LakeFrigid=FakeLakeFrigid)
@@ -1262,27 +1262,28 @@ class EPWRegressionTests(unittest.TestCase):
             maps_module=maps_module)
         activity = FakeMainMenuActivity()
         activity.on_transition_in()
-        self.assertIsInstance(activity.map, FakeLakeFrigid)
-        self.assertEqual(events, ['lake-preload', 'lake-assets', 'pad-assets'])
-        self.assertEqual(created_nodes[0].attrs['scale'], (0.72, 0.72, 0.72))
-        self.assertEqual(created_nodes[1].attrs['scale'], (0.72, 0.72, 0.72))
-        self.assertEqual(created_nodes[2].attrs['mesh'], 'menu-bgmesh')
+        self.assertIsInstance(activity.map, FakeThePad)
+        self.assertEqual(events, ['pad-preload', 'pad-assets', 'lake-assets'])
+        self.assertEqual(created_nodes[0].attrs['mesh'], 'pad-mesh')
         self.assertEqual(
-            created_nodes[2].attrs['color_texture'], 'lake-frigid-preview')
-        self.assertEqual(created_nodes[2].attrs['color'], (0.62, 0.72, 0.94))
-        self.assertIs(activity.map.background, created_nodes[2])
+            created_nodes[0].attrs['color_texture'], 'lake-frigid-texture')
+        self.assertNotIn('scale', created_nodes[0].attrs)
+        self.assertEqual(created_nodes[1].attrs['mesh'], 'menu-bgmesh')
+        self.assertEqual(
+            created_nodes[1].attrs['color_texture'], 'lake-frigid-preview')
+        self.assertEqual(activity.map.background.color, (0.72, 0.82, 1.0))
         self.assertEqual(globalsnode.tint, (0.96, 0.99, 1.06))
         self.assertEqual(globalsnode.ambient_color, (1.0, 1.02, 1.08))
         self.assertEqual(globalsnode.vignette_outer, (0.62, 0.70, 0.84))
         self.assertEqual(globalsnode.vignette_inner, (0.96, 0.98, 1.0))
         self.assertIs(maps_module.ThePad, FakeThePad)
-        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 3)
+        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 4)
 
         config['BetterParty_Theme'] = 'Aurora'
         activity.on_transition_in()
         self.assertIsInstance(activity.map, FakeThePad)
         self.assertTrue(activity.map.main_menu_style)
-        self.assertEqual(events[-1], 'pad-preload')
+        self.assertEqual(events[-1], 'pad-assets')
 
     def test_holiday_garland_lights_pulse_and_clear(self):
         class FakeWidget:

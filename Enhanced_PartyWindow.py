@@ -72,7 +72,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.59 > 3.60 (Add Lake Frigid scenery to the fitted menu scene)
 # Updated: 3.60 > 3.61 (Upgrade the Holiday map hook during hot reload)
 # Updated: 3.61 > 3.62 (Replace the wooden menu platform with a fitted ice map)
-__version__ = 'v3.62'
+# Updated: 3.62 > 3.63 (Use the fitted menu pad with an icy surface texture)
+__version__ = 'v3.63'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -6971,7 +6972,7 @@ def _fr_install_holiday_map_hook(
             activity_cls = _mainmenu_activity.MainMenuActivity
         if maps_module is None:
             import bascenev1lib.maps as maps_module
-        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 3:
+        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 4:
             return
 
         original_on_transition_in = getattr(
@@ -6985,66 +6986,40 @@ def _fr_install_holiday_map_hook(
             original_the_pad = maps_module.ThePad
             lake_frigid = maps_module.LakeFrigid
 
-            class _HolidayMenuLakeFrigid(lake_frigid):
-                """Scaled Lake Frigid scenery for the menu camera."""
+            class _HolidayMenuPad(original_the_pad):
+                """The menu-sized pad with a winter surface and backdrop."""
 
                 @classmethod
                 def on_preload(cls):
-                    data = dict(lake_frigid.on_preload())
-                    pad_data = original_the_pad.on_preload()
-                    data['menu_bgmesh'] = pad_data['bgmesh']
-                    return data
+                    del cls
+                    pad_data = dict(original_the_pad.on_preload())
+                    lake_data = lake_frigid.on_preload()
+                    pad_data['tex'] = lake_data['tex']
+                    handle = winter_texture_handle
+                    if handle is None:
+                        from bascenev1lib import (
+                            _classiccatalogassets as _scene_catalog_assets)
+
+                        handle = (
+                            _scene_catalog_assets.textures.lake_frigid_preview)
+                    pad_data['bgtex'] = handle.get()
+                    return pad_data
 
                 def __init__(self, main_menu_style=False):
-                    del main_menu_style
-                    original_newnode = bs.newnode
-
-                    def _scaled_terrain_newnode(*new_args, **new_kwargs):
-                        node_type = new_args[0] if new_args else None
-                        if node_type == 'terrain':
-                            attrs = new_kwargs.get('attrs')
-                            if attrs is not None:
-                                attrs = dict(attrs)
-                                attrs['scale'] = (0.72, 0.72, 0.72)
-                                new_kwargs = dict(new_kwargs)
-                                new_kwargs['attrs'] = attrs
-                        return original_newnode(*new_args, **new_kwargs)
-
-                    bs.newnode = _scaled_terrain_newnode
+                    super().__init__(main_menu_style=main_menu_style)
                     try:
-                        super().__init__()
-                    finally:
-                        bs.newnode = original_newnode
-
-                    try:
-                        handle = winter_texture_handle
-                        if handle is None:
-                            from bascenev1lib import (
-                                _classiccatalogassets as _scene_catalog_assets)
-
-                            handle = (
-                                _scene_catalog_assets.textures.lake_frigid_preview)
-                        self.background = bs.newnode(
-                            'terrain',
-                            attrs={
-                                'mesh': self.preloaddata['menu_bgmesh'],
-                                'lighting': False,
-                                'background': True,
-                                'color_texture': handle.get(),
-                                'color': (0.62, 0.72, 0.94),
-                            },
-                        )
+                        self.background.color = (0.72, 0.82, 1.0)
                     except Exception:
                         _print_exception(
-                            'Could not load the Holiday winter menu backdrop')
+                            'Could not tint the Holiday menu backdrop')
 
-            maps_module.ThePad = _HolidayMenuLakeFrigid
+            maps_module.ThePad = _HolidayMenuPad
             try:
                 result = original_on_transition_in(self, *args, **kwargs)
             finally:
                 maps_module.ThePad = original_the_pad
 
-            # Keep the fitted ice scene visible under the menu's normal grade.
+            # Keep the winter pad visible under the menu's normal grade.
             gnode = self.globalsnode
             gnode.tint = (0.96, 0.99, 1.06)
             gnode.ambient_color = (1.0, 1.02, 1.08)
@@ -7054,7 +7029,7 @@ def _fr_install_holiday_map_hook(
 
         activity_cls.on_transition_in = _epw_on_transition_in
         activity_cls._epw_holiday_map_patch = True
-        activity_cls._epw_holiday_map_patch_version = 3
+        activity_cls._epw_holiday_map_patch_version = 4
         activity_cls._epw_holiday_map_original = original_on_transition_in
     except Exception:
         _print_exception('Could not install Holiday main-menu map replacement')
