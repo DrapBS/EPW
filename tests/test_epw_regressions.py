@@ -1105,8 +1105,10 @@ class EPWRegressionTests(unittest.TestCase):
                 window, 'Guest: hello'), 'Guest: hello')
 
     def test_holiday_replaces_native_bombsquad_logo_mark(self):
+        star_texture = types.SimpleNamespace(get=lambda: 'native-star')
+
         class FakeMainMenuActivity:
-            _epw_holiday_logo_patch = True
+            _epw_holiday_logo_patch_version = 5
 
             def __init__(self):
                 self._language = 'en'
@@ -1132,18 +1134,19 @@ class EPWRegressionTests(unittest.TestCase):
         assets_module = types.ModuleType('bascenev1lib')
         assets_module.__path__ = []
         assets_module._classicassets = types.SimpleNamespace(
-            textures=types.SimpleNamespace(star='asset-star'))
+            textures=types.SimpleNamespace(star=star_texture))
+        namespace['_holiday_diagnostic'] = lambda _message: None
         _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
 
         with mock.patch.dict(sys.modules, {'bascenev1lib': assets_module}):
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
             activity = FakeMainMenuActivity()
             activity._make_logo(10.0, 20.0, 1.0, 0.0)
-            self.assertEqual(activity._custom_logo_tex, 'asset-star')
+            self.assertIs(activity._custom_logo_tex, star_texture)
             self.assertEqual(activity._make_logo_call[2], 0.65)
             self.assertNotIn('custom_texture', activity._make_logo_call[4])
             self.assertEqual(
-                FakeMainMenuActivity._epw_holiday_logo_patch_version, 5)
+                FakeMainMenuActivity._epw_holiday_logo_patch_version, 6)
 
             config['BetterParty_Theme'] = 'Aurora'
             self.assertEqual(
@@ -1152,10 +1155,10 @@ class EPWRegressionTests(unittest.TestCase):
 
             config['BetterParty_Theme'] = 'Holiday'
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
-            self.assertEqual(activity._get_custom_logo_tex(), 'asset-star')
+            self.assertIs(activity._get_custom_logo_tex(), star_texture)
             self.assertIsNone(activity._language)
 
-    def test_holiday_logo_falls_back_if_star_texture_is_unavailable(self):
+    def test_holiday_logo_falls_back_if_android_star_asset_cannot_load(self):
         class FakeMainMenuActivity:
             def _get_custom_logo_tex(self):
                 return 'stock-logo'
@@ -1167,27 +1170,35 @@ class EPWRegressionTests(unittest.TestCase):
                     scale=(2000.0, 2000.0))
 
         config = {'BetterParty_Theme': 'Holiday'}
-        bui = types.SimpleNamespace(
-            gettexture=lambda _name: (_ for _ in ()).throw(KeyError('star')))
+        assets_module = types.ModuleType('bascenev1lib')
+        assets_module.__path__ = []
+        assets_module._classicassets = types.SimpleNamespace(
+            textures=types.SimpleNamespace(star=types.SimpleNamespace(
+                get=lambda: (_ for _ in ()).throw(KeyError('star')))))
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
             '_print_exception': lambda _message: None,
+            '_holiday_diagnostic': lambda _message: None,
             'babase': types.SimpleNamespace(
                 app=types.SimpleNamespace(config=config)),
-            'bui': bui,
         }
         _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
-        namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
+        with mock.patch.dict(sys.modules, {'bascenev1lib': assets_module}):
+            namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
 
-        activity = FakeMainMenuActivity()
-        self.assertEqual(activity._get_custom_logo_tex(), 'stock-logo')
-        activity._make_logo(10.0, 20.0, 1.0, 0.0)
-        self.assertEqual(activity._custom_logo_tex, 'stock-logo')
-        self.assertEqual(activity._make_logo_call[2], 1.0)
-        self.assertEqual(activity._logo_node.scale, (2000.0, 2000.0))
+            activity = FakeMainMenuActivity()
+            self.assertEqual(activity._get_custom_logo_tex(), 'stock-logo')
+            activity._make_logo(10.0, 20.0, 1.0, 0.0)
+            self.assertEqual(activity._custom_logo_tex, 'stock-logo')
+            self.assertEqual(activity._make_logo_call[2], 1.0)
+            self.assertEqual(activity._logo_node.scale, (2000.0, 2000.0))
 
     def test_holiday_retextures_menu_pad_for_winter(self):
         events = []
+        diagnostics = []
+        failures = []
+        lake_asset_missing = {'value': False}
+        preview_asset_missing = {'value': False}
 
         class FakeThePad:
             @classmethod
@@ -1218,6 +1229,8 @@ class EPWRegressionTests(unittest.TestCase):
             def on_preload(cls):
                 del cls
                 events.append('lake-assets')
+                if lake_asset_missing['value']:
+                    raise RuntimeError('mobile Lake Frigid asset unavailable')
                 return {'tex': 'lake-frigid-texture'}
 
         maps_module = types.SimpleNamespace(
@@ -1234,7 +1247,7 @@ class EPWRegressionTests(unittest.TestCase):
         bs = types.SimpleNamespace(newnode=newnode)
 
         class FakeMainMenuActivity:
-            _epw_holiday_map_patch = True  # Simulate the legacy bool marker.
+            _epw_holiday_map_patch_version = 4  # Simulate the v3.63 hook.
 
             def __init__(self):
                 self.globalsnode = globalsnode
@@ -1244,12 +1257,21 @@ class EPWRegressionTests(unittest.TestCase):
                 map_class.preload()
                 self.map = map_class(main_menu_style=True)
 
+        FakeMainMenuActivity._epw_holiday_map_original = (
+            FakeMainMenuActivity.on_transition_in)
+
         config = {'BetterParty_Theme': 'Holiday'}
-        winter_texture_handle = types.SimpleNamespace(
-            get=lambda: 'lake-frigid-preview')
+
+        def get_preview_texture():
+            if preview_asset_missing['value']:
+                raise RuntimeError('mobile preview unavailable')
+            return 'lake-frigid-preview'
+
+        winter_texture_handle = types.SimpleNamespace(get=get_preview_texture)
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
-            '_print_exception': lambda message: self.fail(message),
+            '_print_exception': failures.append,
+            '_holiday_diagnostic': diagnostics.append,
             'bs': bs,
             'babase': types.SimpleNamespace(
                 app=types.SimpleNamespace(config=config)),
@@ -1277,7 +1299,17 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(globalsnode.vignette_outer, (0.62, 0.70, 0.84))
         self.assertEqual(globalsnode.vignette_inner, (0.96, 0.98, 1.0))
         self.assertIs(maps_module.ThePad, FakeThePad)
-        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 4)
+        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 5)
+
+        lake_asset_missing['value'] = True
+        preview_asset_missing['value'] = True
+        activity.on_transition_in()
+        self.assertEqual(created_nodes[2].attrs['color_texture'], 'wood-texture')
+        self.assertEqual(created_nodes[3].attrs['color_texture'], 'menu-bgtex')
+        self.assertEqual(len(failures), 2)
+        self.assertIn('Lake Frigid platform texture loaded', diagnostics)
+        self.assertIn('Lake Frigid menu backdrop loaded', diagnostics)
+        self.assertIn('menu scene hook installed', diagnostics)
 
         config['BetterParty_Theme'] = 'Aurora'
         activity.on_transition_in()

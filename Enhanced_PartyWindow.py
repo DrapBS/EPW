@@ -73,7 +73,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.60 > 3.61 (Upgrade the Holiday map hook during hot reload)
 # Updated: 3.61 > 3.62 (Replace the wooden menu platform with a fitted ice map)
 # Updated: 3.62 > 3.63 (Use the fitted menu pad with an icy surface texture)
-__version__ = 'v3.63'
+# Updated: 3.63 > 3.64 (Make Holiday logo and menu assets Android-safe)
+__version__ = 'v3.64'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -175,6 +176,17 @@ def _print_exception(msg: str = '') -> None:
         sys.stdout.flush()
     except Exception:
         traceback.print_exc()
+
+
+def _holiday_diagnostic(message: str) -> None:
+    """Write a focused Holiday compatibility note to logs on every platform."""
+    try:
+        _ensure_error_file_handler()
+        _LOGGER.warning('Holiday: %s', message)
+        sys.stdout.write(f'EPW Holiday: {message}\n')
+        sys.stdout.flush()
+    except Exception:
+        pass
 
 
 # ── Translation (Google Translate webpage — free, no API key) ─────────────────
@@ -6880,7 +6892,7 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
             activity_cls = _mainmenu_activity.MainMenuActivity
         # Use a version marker instead of a boolean here: a hot-reloaded EPW
         # module can encounter a class already patched by an older EPW copy.
-        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 5:
+        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 6:
             return
 
         current_get_logo_texture = activity_cls._get_custom_logo_tex
@@ -6891,6 +6903,19 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
         original_make_logo = getattr(
             activity_cls, '_epw_holiday_logo_original_make_logo',
             current_make_logo)
+
+        def _resolve_holiday_star_texture():
+            """Resolve and touch the scene asset before using it in a logo."""
+            from bascenev1lib import _classicassets as _scene_assets
+
+            texture = getattr(_scene_assets.textures, 'star', None)
+            if texture is None:
+                return None
+            # Some mobile builds can expose a handle whose backing asset is
+            # unavailable. Force that lookup here so we can use the stock logo.
+            if texture.get() is None:
+                return None
+            return texture
 
         def _epw_get_custom_logo_tex(self):
             holiday = (
@@ -6910,12 +6935,16 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
                 self._language = None
             if holiday:
                 try:
-                    # This is assigned to a scene image node, so return a
-                    # bascenev1.TextureHandle (not a bauiv1.TextureHandle).
-                    from bascenev1lib import _classicassets as _scene_assets
-
-                    texture = _scene_assets.textures.star
+                    # This is assigned to a scene image node, so use the
+                    # bascenev1 handle and validate its backing asset first.
+                    texture = _resolve_holiday_star_texture()
+                    if texture is None:
+                        raise LookupError('star scene texture is unavailable')
                     self._epw_holiday_logo_texture_active = True
+                    if not getattr(
+                            self, '_epw_holiday_logo_asset_logged', False):
+                        _holiday_diagnostic('star scene texture loaded')
+                        self._epw_holiday_logo_asset_logged = True
                     return texture
                 except Exception:
                     self._epw_holiday_logo_texture_active = False
@@ -6933,12 +6962,9 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
                     and babase.app.config.get(_CFG_THEME, 'Aurora')
                     == 'Holiday'):
                 try:
-                    # Scale the value that the native logo animation drives;
-                    # assigning node.scale after creation is overwritten by
-                    # that animation's connected combine node.
-                    from bascenev1lib import _classicassets as _scene_assets
-
-                    if _scene_assets.textures.star is not None:
+                    # Scale the value the native logo animation drives only
+                    # when the scene star asset is really available.
+                    if _resolve_holiday_star_texture() is not None:
                         scale_factor = 0.65
                         if len(args) >= 3:
                             args = list(args)
@@ -6956,7 +6982,8 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
         activity_cls._epw_holiday_logo_patch = True
         activity_cls._epw_holiday_logo_original = original_get_logo_texture
         activity_cls._epw_holiday_logo_original_make_logo = original_make_logo
-        activity_cls._epw_holiday_logo_patch_version = 5
+        activity_cls._epw_holiday_logo_patch_version = 6
+        _holiday_diagnostic('logo hook installed')
     except Exception:
         _print_exception('Could not install Holiday BombSquad logo replacement')
 
@@ -6972,7 +6999,7 @@ def _fr_install_holiday_map_hook(
             activity_cls = _mainmenu_activity.MainMenuActivity
         if maps_module is None:
             import bascenev1lib.maps as maps_module
-        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 4:
+        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 5:
             return
 
         original_on_transition_in = getattr(
@@ -6993,16 +7020,39 @@ def _fr_install_holiday_map_hook(
                 def on_preload(cls):
                     del cls
                     pad_data = dict(original_the_pad.on_preload())
-                    lake_data = lake_frigid.on_preload()
-                    pad_data['tex'] = lake_data['tex']
-                    handle = winter_texture_handle
-                    if handle is None:
-                        from bascenev1lib import (
-                            _classiccatalogassets as _scene_catalog_assets)
+                    try:
+                        lake_data = lake_frigid.on_preload()
+                        lake_texture = lake_data.get('tex')
+                        if lake_texture is None:
+                            raise LookupError(
+                                'Lake Frigid scene texture is unavailable')
+                        pad_data['tex'] = lake_texture
+                        _holiday_diagnostic(
+                            'Lake Frigid platform texture loaded')
+                    except Exception:
+                        _print_exception(
+                            'Holiday platform texture unavailable; '
+                            'using the stock The Pad texture')
+                    try:
+                        handle = winter_texture_handle
+                        if handle is None:
+                            from bascenev1lib import (
+                                _classiccatalogassets as _scene_catalog_assets)
 
-                        handle = (
-                            _scene_catalog_assets.textures.lake_frigid_preview)
-                    pad_data['bgtex'] = handle.get()
+                            handle = (
+                                _scene_catalog_assets.textures
+                                .lake_frigid_preview)
+                        preview_texture = handle.get()
+                        if preview_texture is None:
+                            raise LookupError(
+                                'Lake Frigid preview texture is unavailable')
+                        pad_data['bgtex'] = preview_texture
+                        _holiday_diagnostic(
+                            'Lake Frigid menu backdrop loaded')
+                    except Exception:
+                        _print_exception(
+                            'Holiday backdrop unavailable; '
+                            'using the stock The Pad backdrop')
                     return pad_data
 
                 def __init__(self, main_menu_style=False):
@@ -7011,7 +7061,9 @@ def _fr_install_holiday_map_hook(
                         self.background.color = (0.72, 0.82, 1.0)
                     except Exception:
                         _print_exception(
-                            'Could not tint the Holiday menu backdrop')
+                            'Could not tint the Holiday menu backdrop; '
+                            'keeping its native color')
+                    _holiday_diagnostic('menu pad created')
 
             maps_module.ThePad = _HolidayMenuPad
             try:
@@ -7029,8 +7081,9 @@ def _fr_install_holiday_map_hook(
 
         activity_cls.on_transition_in = _epw_on_transition_in
         activity_cls._epw_holiday_map_patch = True
-        activity_cls._epw_holiday_map_patch_version = 4
+        activity_cls._epw_holiday_map_patch_version = 5
         activity_cls._epw_holiday_map_original = original_on_transition_in
+        _holiday_diagnostic('menu scene hook installed')
     except Exception:
         _print_exception('Could not install Holiday main-menu map replacement')
 
