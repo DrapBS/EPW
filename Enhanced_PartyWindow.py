@@ -63,22 +63,23 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.9 > 3.10 (Fix: options/language menus empty — surface button is not a valid cancel_button)
 # Updated: 3.8 > 3.9 (Merged Nizar's v2.10.9 build: surface buttons, texture theme, Auto Send, fixed dock)
 # Updated: 3.51 > 3.52 (Add winter map and logo to main menu)
-# Updated: 3.52 > 3.53 (Fix inbox chat navigation; align profile close; guard holiday logo texture)
+# Updated: 3.52 > 3.53 (Fix inbox chat navigation; align profile close; guard logo texture)
 # Updated: 3.53 > 3.54 (Use the verified main-menu star asset across hot reloads)
 # Updated: 3.54 > 3.55 (Use a scene texture handle for the main-menu logo)
-# Updated: 3.55 > 3.56 (Scale the Holiday star to fit the BombSquad mark)
-# Updated: 3.56 > 3.57 (Apply Holiday logo scale through the native animation)
-# Updated: 3.57 > 3.58 (Fill the Holiday menu scene background)
-# Updated: 3.58 > 3.59 (Use the menu-sized map for the Holiday theme)
+# Updated: 3.55 > 3.56 (Scale seasonal logo texture to fit the BombSquad mark)
+# Updated: 3.56 > 3.57 (Apply logo scale through the native animation)
+# Updated: 3.57 > 3.58 (Fill the winter menu scene background)
+# Updated: 3.58 > 3.59 (Use the menu-sized map for the winter scene)
 # Updated: 3.59 > 3.60 (Add Lake Frigid scenery to the fitted menu scene)
-# Updated: 3.60 > 3.61 (Upgrade the Holiday map hook during hot reload)
+# Updated: 3.60 > 3.61 (Upgrade the winter map hook during hot reload)
 # Updated: 3.61 > 3.62 (Replace the wooden menu platform with a fitted ice map)
 # Updated: 3.62 > 3.63 (Use the fitted menu pad with an icy surface texture)
-# Updated: 3.63 > 3.64 (Make Holiday logo and menu assets Android-safe)
+# Updated: 3.63 > 3.64 (Make seasonal menu assets Android-safe)
 # Updated: 3.64 > 3.65 (Persist Android theme and install menu hooks early)
-# Updated: 3.65 > 3.66 (Enable Holiday main-menu visuals by default)
+# Updated: 3.65 > 3.66 (Enable winter main-menu scene by default)
 # Updated: 3.66 > 3.67 (Use main-menu asset handles on Android)
-__version__ = 'v3.67'
+# Updated: 3.67 > 3.68 (Use Winter labels and remove seasonal decorations)
+__version__ = 'v3.68'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -182,12 +183,12 @@ def _print_exception(msg: str = '') -> None:
         traceback.print_exc()
 
 
-def _holiday_diagnostic(message: str) -> None:
-    """Write a focused Holiday compatibility note to logs on every platform."""
+def _winter_diagnostic(message: str) -> None:
+    """Write a focused Winter compatibility note to logs on every platform."""
     try:
         _ensure_error_file_handler()
-        _LOGGER.warning('Holiday: %s', message)
-        sys.stdout.write(f'EPW Holiday: {message}\n')
+        _LOGGER.warning('Winter: %s', message)
+        sys.stdout.write(f'EPW Winter: {message}\n')
         sys.stdout.flush()
     except Exception:
         pass
@@ -323,7 +324,8 @@ def _popup_scale() -> float:
 
 _FX_T0 = time.time()
 _CFG_THEME = 'BetterParty_Theme'
-_CFG_HOLIDAY_MENU = 'BetterParty_HolidayMenu'
+_CFG_WINTER_MENU = 'BetterParty_WinterMenu'
+_CFG_LEGACY_HOLIDAY_MENU = 'BetterParty_HolidayMenu'
 _THEME_PREF_FORMAT = 'epw-theme-preference'
 _THEME_PREF_VERSION = 1
 _THEME_PREF_FILENAME = 'Enhanced_PartyWindow.theme.json'
@@ -673,8 +675,8 @@ _I18N: Dict[str, Dict[str, str]] = {
     'st_custom': {'en': 'Custom colors', 'ar': 'ألوان مخصصة', 'es': 'Colores personalizados', 'fr': 'Couleurs personnalisées'},
     'st_random': {'en': 'Random theme', 'ar': 'ثيم عشوائي', 'es': 'Tema aleatorio', 'fr': 'Thème aléatoire'},
     'st_auto': {'en': 'Auto theme: {s}', 'ar': 'ثيم تلقائي: {s}', 'es': 'Tema automático: {s}', 'fr': 'Thème auto : {s}'},
-    'st_holiday_menu': {'en': 'Holiday main menu: {s}', 'ar': 'القائمة الرئيسية الاحتفالية: {s}', 'es': 'Menú navideño: {s}', 'fr': 'Menu principal festif : {s}'},
-    'st_holiday_menu_restart': {'en': 'Restart BombSquad to refresh the menu scene.', 'ar': 'أعد تشغيل BombSquad لتحديث مشهد القائمة.', 'es': 'Reinicia BombSquad para actualizar la escena del menú.', 'fr': 'Redémarrez BombSquad pour actualiser la scène du menu.'},
+    'st_winter_menu': {'en': 'Winter main menu: {s}', 'ar': 'القائمة الشتوية: {s}', 'es': 'Menú de invierno: {s}', 'fr': 'Menu principal hivernal : {s}'},
+    'st_winter_menu_restart': {'en': 'Restart BombSquad to refresh the winter scene.', 'ar': 'أعد تشغيل BombSquad لتحديث المشهد الشتوي.', 'es': 'Reinicia BombSquad para actualizar la escena invernal.', 'fr': 'Redémarrez BombSquad pour actualiser la scène du menu.'},
     'st_fx': {'en': 'Effects: {s}', 'ar': 'المؤثرات: {s}', 'es': 'Efectos: {s}', 'fr': 'Effets : {s}'},
     'st_speed': {'en': 'Speed: {s}', 'ar': 'السرعة: {s}', 'es': 'Velocidad: {s}', 'fr': 'Vitesse : {s}'},
     'st_anim': {'en': 'Animation speed: {s}', 'ar': 'سرعة الحركة: {s}', 'es': 'Velocidad de animación: {s}', 'fr': "Vitesse d'animation : {s}"},
@@ -759,8 +761,8 @@ THEMES: Dict[str, Dict[str, Any]] = {
                       tex=('star', 'circleSoft'), dir=1),
     'Frost': dict(a=(0.55, 0.85, 1.0), b=(0.85, 0.93, 1.0), mode='wave',
                   tex=('circleSoft', 'star'), dir=-1),
-    'Holiday': dict(a=(0.88, 0.12, 0.18), b=(0.10, 0.62, 0.26), mode='wave',
-                    tex=('star', 'circleSoft'), dir=-1),
+    'Winter': dict(a=(0.20, 0.56, 0.96), b=(0.22, 0.82, 0.98), mode='wave',
+                   tex=('circleSoft', 'circleOutline'), dir=-1),
     'Sunset': dict(a=(1.0, 0.35, 0.25), b=(0.65, 0.20, 0.90), mode='wave',
                    tex=('circleSoft', 'star'), dir=1),
     'Matrix': dict(a=(0.05, 0.80, 0.25), b=(0.0, 0.45, 0.15), mode='wave',
@@ -785,16 +787,26 @@ def _theme_preference_path() -> str:
 
 
 def _valid_theme_preference(theme: Any) -> bool:
-    return isinstance(theme, str) and theme in set(THEMES) | {'Custom'}
+    return (isinstance(theme, str)
+            and theme in set(THEMES) | {'Custom', 'Holiday'})
 
 
-def _holiday_menu_enabled() -> bool:
-    """Return whether the independent Holiday main-menu skin is enabled."""
-    return bool(babase.app.config.get(_CFG_HOLIDAY_MENU, True))
+def _normalize_theme_name(theme: Any) -> Any:
+    """Map the old saved seasonal theme name to its current neutral name."""
+    return 'Winter' if theme == 'Holiday' else theme
+
+
+def _winter_menu_enabled() -> bool:
+    """Return whether the independent winter main-menu scene is enabled."""
+    config = babase.app.config
+    if _CFG_WINTER_MENU in config:
+        return bool(config.get(_CFG_WINTER_MENU, True))
+    return bool(config.get(_CFG_LEGACY_HOLIDAY_MENU, True))
 
 
 def _save_theme_preference(theme: str) -> bool:
     """Atomically save a validated theme preference for the next launch."""
+    theme = _normalize_theme_name(theme)
     if not _valid_theme_preference(theme):
         raise ValueError('Unknown EPW theme preference')
     path = _theme_preference_path()
@@ -821,7 +833,7 @@ def _save_theme_preference(theme: str) -> bool:
                 os.unlink(temp_path)
             except OSError:
                 pass
-        _holiday_diagnostic(
+        _winter_diagnostic(
             'could not write the durable theme preference; '
             'the BombSquad app setting remains the fallback')
         return False
@@ -830,13 +842,15 @@ def _save_theme_preference(theme: str) -> bool:
 def _restore_theme_preference() -> str:
     """Restore the EPW theme before main-menu visual hooks are installed."""
     config = babase.app.config
-    config_theme = config.get(_CFG_THEME, 'Aurora')
+    config_theme = _normalize_theme_name(
+        config.get(_CFG_THEME, 'Aurora'))
     if not _valid_theme_preference(config_theme):
         config_theme = 'Aurora'
 
     theme = config_theme
     source = 'BombSquad app config'
     preference_exists = False
+    preference_needs_migration = False
     try:
         with open(_theme_preference_path(), 'r', encoding='utf-8') as stream:
             preference_exists = True
@@ -848,17 +862,18 @@ def _restore_theme_preference() -> str:
                 or payload.get('version') != _THEME_PREF_VERSION
                 or not _valid_theme_preference(payload.get('theme'))):
             raise ValueError('Invalid EPW theme preference')
-        theme = payload['theme']
+        theme = _normalize_theme_name(payload['theme'])
+        preference_needs_migration = theme != payload['theme']
         source = 'EPW preference file'
     except FileNotFoundError:
         source = 'BombSquad app config (initial preference)'
     except Exception:
         source = 'BombSquad app config (EPW preference fallback)'
         if preference_exists:
-            _holiday_diagnostic(
+            _winter_diagnostic(
                 'invalid saved theme preference; using app config')
         else:
-            _holiday_diagnostic(
+            _winter_diagnostic(
                 'could not read theme preference; using app config')
 
     if config.get(_CFG_THEME) != theme:
@@ -868,15 +883,27 @@ def _restore_theme_preference() -> str:
         except Exception:
             _print_exception('Could not sync the restored EPW theme to app config')
 
-    if not preference_exists or 'fallback' in source:
+    if not preference_exists or 'fallback' in source or preference_needs_migration:
         if _save_theme_preference(theme):
-            source += '; EPW preference file seeded'
+            source += ('; EPW preference file migrated'
+                       if preference_needs_migration
+                       else '; EPW preference file seeded')
 
-    _holiday_diagnostic(f'active theme: {theme} (source: {source})')
+    if (_CFG_WINTER_MENU not in config
+            and _CFG_LEGACY_HOLIDAY_MENU in config):
+        config[_CFG_WINTER_MENU] = bool(
+            config.get(_CFG_LEGACY_HOLIDAY_MENU, True))
+        try:
+            config.commit()
+        except Exception:
+            _print_exception('Could not migrate the Winter menu setting')
+
+    _winter_diagnostic(f'active theme: {theme} (source: {source})')
     return theme
 
 
 def _get_theme(name: str) -> Dict[str, Any]:
+    name = _normalize_theme_name(name)
     th = THEMES.get(name)
     if th is not None:
         return th
@@ -2395,7 +2422,8 @@ _SETTINGS_BACKUP_FORMAT = 'epw-settings'
 _SETTINGS_BACKUP_VERSION = 1
 _MAX_SETTINGS_BACKUP_CHARS = 65536
 _BACKUP_SETTING_KEYS = (
-    _CFG_THEME, _CFG_HOLIDAY_MENU, _CFG_FX, _CFG_SPEED, _CFG_HUB_TAB,
+    _CFG_THEME, _CFG_WINTER_MENU, _CFG_LEGACY_HOLIDAY_MENU,
+    _CFG_FX, _CFG_SPEED, _CFG_HUB_TAB,
     _CFG_HUB_SORT, _CFG_AUTO,
     _CFG_MENU_SNOW,
     _CFG_SAVED_MSGS, _CFG_MUTED_PLAYERS, _CFG_TRANS_LANG, _CFG_LANG, _CFG_TEXTURE,
@@ -2403,7 +2431,8 @@ _BACKUP_SETTING_KEYS = (
     _CFG_AUTO_SEND, _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O, _CFG_TRANS_SRC_Y,
     _CFG_TRANS_TGT_Y, 'BetterParty_AutoGreet', 'PartyWindow_Wave_Colors')
 _BACKUP_BOOL_KEYS = {
-    _CFG_HOLIDAY_MENU, _CFG_AUTO, _CFG_MENU_SNOW, _CFG_RECONNECT,
+    _CFG_WINTER_MENU, _CFG_LEGACY_HOLIDAY_MENU,
+    _CFG_AUTO, _CFG_MENU_SNOW, _CFG_RECONNECT,
     _CFG_ALERTS, _CFG_AUTO_SEND,
     'BetterParty_AutoGreet'}
 _BACKUP_LIST_LIMITS = {
@@ -2581,7 +2610,8 @@ def _validate_settings_backup(payload: Any
         elif key in _BACKUP_STRING_KEYS:
             if not isinstance(value, str) or len(value) > 80:
                 raise ValueError('Invalid text setting')
-            if key == _CFG_THEME and value not in set(THEMES) | {'Custom'}:
+            if (key == _CFG_THEME
+                    and value not in set(THEMES) | {'Custom', 'Holiday'}):
                 raise ValueError('Unknown theme')
             if key == _CFG_HUB_TAB and value not in ('history', 'favorites'):
                 raise ValueError('Unknown server tab')
@@ -2621,12 +2651,26 @@ def _validate_settings_backup(payload: Any
             raise ValueError('Invalid favorite')
         normalized_favorites.append({
             'addr': addr, 'port': port, 'name': name or addr})
+    settings = dict(settings)
+    if settings.get(_CFG_THEME) == 'Holiday':
+        settings[_CFG_THEME] = 'Winter'
+    legacy_menu_value = settings.pop(_CFG_LEGACY_HOLIDAY_MENU, None)
+    if _CFG_WINTER_MENU not in settings and legacy_menu_value is not None:
+        settings[_CFG_WINTER_MENU] = legacy_menu_value
     return settings, normalized_favorites
 
 
 def _settings_backup_json() -> str:
     cfg = babase.app.config
-    settings = {key: cfg[key] for key in _BACKUP_SETTING_KEYS if key in cfg}
+    settings = {
+        key: cfg[key] for key in _BACKUP_SETTING_KEYS
+        if key in cfg and key != _CFG_LEGACY_HOLIDAY_MENU}
+    if (_CFG_WINTER_MENU not in settings
+            and _CFG_LEGACY_HOLIDAY_MENU in cfg):
+        settings[_CFG_WINTER_MENU] = bool(
+            cfg.get(_CFG_LEGACY_HOLIDAY_MENU, True))
+    if settings.get(_CFG_THEME) == 'Holiday':
+        settings[_CFG_THEME] = 'Winter'
     favorites = []
     saved = cfg.get('Saved Servers', {})
     if isinstance(saved, dict):
@@ -3835,7 +3879,8 @@ class ServerHubWindow:
         self._tick_n = 0
         self._dlg: Any = None
         self._edit_key = ''
-        self._theme_name = cfg.get(_CFG_THEME, 'Aurora')
+        self._theme_name = _normalize_theme_name(
+            cfg.get(_CFG_THEME, 'Aurora'))
         self._theme = _get_theme(self._theme_name)
         self._speed = float(cfg.get(_CFG_SPEED, 1.0))
         level = cfg.get(_CFG_FX, 2)
@@ -4760,7 +4805,8 @@ class BetterPartyWindow(bui.Window):
                  1.3 if ui is bui.UIScale.MEDIUM else 1.0)
 
         cfg = babase.app.config
-        self._theme_name = cfg.get(_CFG_THEME, 'Aurora')
+        self._theme_name = _normalize_theme_name(
+            cfg.get(_CFG_THEME, 'Aurora'))
         if self._theme_name not in THEMES and self._theme_name != 'Custom':
             self._theme_name = 'Aurora'
         self._theme = _get_theme(self._theme_name)
@@ -4808,8 +4854,6 @@ class BetterPartyWindow(bui.Window):
         self._display_old = False
         self._was_connected = False
         self._was_muted = False
-        self._holiday_decorations: List[bui.Widget] = []
-        self._holiday_lights: List[Dict[str, Any]] = []
         self._last_title: Any = None
         self._toast: Optional[Tuple[str, Any, float]] = None
         self._my_name = ''
@@ -4831,13 +4875,11 @@ class BetterPartyWindow(bui.Window):
             prevent_main_window_auto_recreate=False)
         try:
             self._build()
-            self._update_holiday_decorations()
             _epw_snow_start(self)
             # Load existing chat history once on open (avoid duplicates from on_chat_message)
             if not babase.app.config.resolve('Chat Muted'):
                 self._reload_chat_messages()
         except Exception:
-            self._clear_holiday_decorations()
             _epw_snow_clear(self)
             try:
                 bui.containerwidget(edit=self._root_widget, transition='out_scale')
@@ -5085,8 +5127,6 @@ class BetterPartyWindow(bui.Window):
             self._color = color
             _UI_COLOR[0] = color
             self._n += 1
-            if self._theme_name == 'Holiday' and self._n % 2 == 0:
-                self._tick_holiday_lights(el)
             texture_active = _texture_mode_active()
             if texture_active != self._texture_fx_suppressed:
                 self._texture_fx_suppressed = texture_active
@@ -5124,88 +5164,6 @@ class BetterPartyWindow(bui.Window):
         except Exception:
             pass
 
-    def _clear_holiday_decorations(self) -> None:
-        for widget in self._holiday_decorations:
-            try:
-                if widget.exists():
-                    widget.delete()
-            except Exception:
-                _print_exception('Holiday decoration cleanup failed')
-        self._holiday_decorations = []
-        self._holiday_lights = []
-
-    def _update_holiday_decorations(self) -> None:
-        if self._theme_name != 'Holiday':
-            self._clear_holiday_decorations()
-            return
-        if self._holiday_decorations:
-            return
-
-        try:
-            root = self._root_widget
-            if root is None or not root.exists():
-                return
-
-            start_x, end_x = 74.0, self._W - 74.0
-            for i in range(48):
-                t = i / 47.0
-                x = start_x + (end_x - start_x) * t
-                y = self._H - 12.0 - math.sin(t * math.pi) * 3.0
-                leaf = bui.imagewidget(
-                    parent=root,
-                    position=(x - 6.0, y - 2.0),
-                    size=(12.0, 4.0),
-                    texture=bui.gettexture('circle'),
-                    color=(0.06, 0.38, 0.13),
-                    opacity=0.9,
-                )
-                self._holiday_decorations.append(leaf)
-
-            light_colors = (
-                (1.0, 0.18, 0.18), (0.25, 1.0, 0.42),
-                (1.0, 0.78, 0.18), (0.25, 0.68, 1.0),
-            )
-            for i in range(12):
-                t = (i + 0.5) / 12.0
-                x = start_x + (end_x - start_x) * t
-                y = self._H - 12.0 - math.sin(t * math.pi) * 3.0
-                color = light_colors[i % len(light_colors)]
-                glow = bui.imagewidget(
-                    parent=root,
-                    position=(x - 7.0, y - 7.0),
-                    size=(14.0, 14.0),
-                    texture=bui.gettexture('circleSoft'),
-                    color=color,
-                    opacity=0.24,
-                )
-                self._holiday_decorations.append(glow)
-                bulb = bui.imagewidget(
-                    parent=root,
-                    position=(x - 3.0, y - 3.0),
-                    size=(6.0, 6.0),
-                    texture=bui.gettexture('circle'),
-                    color=color,
-                    opacity=0.9,
-                )
-                self._holiday_decorations.append(bulb)
-                self._holiday_lights.append({
-                    'glow': glow, 'bulb': bulb, 'phase': i * 0.9,
-                })
-        except Exception:
-            _print_exception('Could not build Holiday garland')
-            self._clear_holiday_decorations()
-
-    def _tick_holiday_lights(self, elapsed: float) -> None:
-        try:
-            for light in self._holiday_lights:
-                pulse = (1.0 + math.sin(elapsed * 4.0 + light['phase'])) / 2.0
-                bui.imagewidget(
-                    edit=light['glow'], opacity=0.12 + pulse * 0.3)
-                bui.imagewidget(
-                    edit=light['bulb'], opacity=0.58 + pulse * 0.4)
-        except Exception:
-            _print_exception('Holiday lights update failed')
-
     def on_chat_message(self, msg: str) -> None:
         if babase.app.config.resolve('Chat Muted'):
             return
@@ -5228,40 +5186,40 @@ class BetterPartyWindow(bui.Window):
     def _msg_color(self, msg: str):
         low = msg.lower()
         me = self._my_name.lower()
-        holiday = self._theme_name == 'Holiday'
+        winter = self._theme_name == 'Winter'
         if 'joined ip' in low or low.startswith(' joined'):
-            return (1.0, 0.8, 0.42) if holiday else (0.62, 0.75, 0.9)
+            return (0.55, 0.85, 1.0) if winter else (0.62, 0.75, 0.9)
         if me and low.startswith(me + ':'):
             return (0.65, 1.0, 0.75)
         if me and me in msg.split(':', 1)[-1].lower():
             return (1.0, 0.86, 0.35)
-        if holiday:
+        if winter:
             sender = msg.split(':', 1)[0].strip()
-            return ((1.0, 0.66, 0.72)
+            return ((0.60, 0.82, 1.0)
                     if sum(ord(char) for char in sender) % 2
-                    else (0.7, 1.0, 0.78))
+                    else (0.72, 0.96, 1.0))
         return (0.94, 0.96, 1.0)
 
     def _display_chat_message(self, msg: str, content: Optional[str] = None,
                               index: int = 0) -> str:
         content = msg if content is None else content
-        if self._theme_name != 'Holiday':
+        if self._theme_name != 'Winter':
             return content
         low = msg.lower()
         me = self._my_name.lower()
         if 'joined ip' in low or low.startswith(' joined'):
-            icon = '✧'
+            icon = '❅'
         elif me and low.startswith(me + ':'):
-            icon = '✦'
+            icon = '❄'
         elif me and me in msg.split(':', 1)[-1].lower():
-            icon = '✧'
+            icon = '❅'
         else:
-            icon = '✦' if index % 2 == 0 else '✧'
+            icon = '❄' if index % 2 == 0 else '❅'
         return f'{icon} {content}'
 
     def _refresh_chat_theme(self) -> None:
         self._clear_highlight()
-        icons = ('✧ ', '✦ ')
+        icons = ('❅ ', '❄ ', '✧ ', '✦ ')
         for index, (row, msg) in enumerate(
                 zip(self._chat_rows, self._chat_msgs)):
             try:
@@ -5277,7 +5235,7 @@ class BetterPartyWindow(bui.Window):
                     text=self._display_chat_message(msg, content, index),
                     color=self._msg_color(msg))
             except Exception:
-                _print_exception('Could not restyle holiday chat row')
+                _print_exception('Could not restyle Winter chat row')
 
     def _is_locally_muted_sender(self, sender: str) -> bool:
         sender_key = sender.strip().casefold()
@@ -6048,11 +6006,11 @@ class BetterPartyWindow(bui.Window):
                               if sp in _SPEED_VALUES else 1))
         self._popup(
             'style', self._style_btn,
-            ['themes', 'holiday_menu', 'custom', 'random', 'auto',
+            ['themes', 'winter_menu', 'custom', 'random', 'auto',
              'texture', 'fx', 'speed'],
             [_T('st_themes', n=self._theme_name),
-             _T('st_holiday_menu', s=_T(
-                 'on' if _holiday_menu_enabled() else 'off')),
+             _T('st_winter_menu', s=_T(
+                 'on' if _winter_menu_enabled() else 'off')),
              _T('st_custom'), _T('st_random'),
              _T('st_auto', s=_T('on' if self._auto else 'off')),
              _T('st_texture', n=_tex_display_name()),
@@ -6078,14 +6036,14 @@ class BetterPartyWindow(bui.Window):
             self._popup('theme', self._style_btn, names, names,
                         self._theme_name if self._theme_name in names
                         else 'Aurora')
-        elif choice == 'holiday_menu':
-            enabled = not _holiday_menu_enabled()
-            cfg[_CFG_HOLIDAY_MENU] = enabled
+        elif choice == 'winter_menu':
+            enabled = not _winter_menu_enabled()
+            cfg[_CFG_WINTER_MENU] = enabled
             cfg.commit()
-            _holiday_diagnostic(
-                f'main menu Holiday visuals: {"on" if enabled else "off"}')
+            _winter_diagnostic(
+                f'main menu Winter scene: {"on" if enabled else "off"}')
             bui.screenmessage(
-                _T('st_holiday_menu_restart'), color=(0.8, 0.9, 1))
+                _T('st_winter_menu_restart'), color=(0.8, 0.9, 1))
         elif choice == 'texture':
             texture_choices = _TEX_NAMES + [_TEXTURE_NAME_CHOICE]
             texture_display = _TEX_NAMES + [_T('tex_name_item')]
@@ -6134,6 +6092,7 @@ class BetterPartyWindow(bui.Window):
 
     def _apply_theme(self, name: str, quiet: bool = False) -> None:
         cfg = babase.app.config
+        name = _normalize_theme_name(name)
         self._blend_from = self._color
         self._blend_t0 = time.time()
         self._theme_name = name
@@ -6144,7 +6103,6 @@ class BetterPartyWindow(bui.Window):
         cfg.commit()
         _save_theme_preference(name)
         self._fx.set_theme(self._theme)
-        self._update_holiday_decorations()
         self._refresh_chat_theme()
         self._fx.pulse()
         if not quiet:
@@ -6309,7 +6267,6 @@ class BetterPartyWindow(bui.Window):
                 return
 
         self._closing = True
-        self._clear_holiday_decorations()
         _epw_snow_clear(self)
         try:
             inbox_window = getattr(_FR, 'inbox_window', None)
@@ -7015,117 +6972,38 @@ def _epw_menu_snow_update(party: Any = None) -> None:
         _epw_snow_start(party)
 
 
-def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
+def _restore_stock_menu_logo() -> None:
+    """Remove a logo wrapper installed by an older EPW version."""
     try:
-        mainmenu_module = sys.modules.get('bascenev1lib.mainmenu')
-        if activity_cls is None:
-            import bascenev1lib.mainmenu as _mainmenu_activity
+        import bascenev1lib.mainmenu as mainmenu_module
 
-            mainmenu_module = _mainmenu_activity
-            activity_cls = _mainmenu_activity.MainMenuActivity
-        # Use a version marker instead of a boolean here: a hot-reloaded EPW
-        # module can encounter a class already patched by an older EPW copy.
-        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 8:
+        activity_cls = mainmenu_module.MainMenuActivity
+        original_get_logo = getattr(
+            activity_cls, '_epw_holiday_logo_original', None)
+        original_make_logo = getattr(
+            activity_cls, '_epw_holiday_logo_original_make_logo', None)
+        if original_get_logo is None and original_make_logo is None:
             return
 
-        current_get_logo_texture = activity_cls._get_custom_logo_tex
-        original_get_logo_texture = getattr(
-            activity_cls, '_epw_holiday_logo_original',
-            current_get_logo_texture)
-        current_make_logo = activity_cls._make_logo
-        original_make_logo = getattr(
-            activity_cls, '_epw_holiday_logo_original_make_logo',
-            current_make_logo)
-
-        def _resolve_holiday_star_texture():
-            """Resolve and touch the scene asset before using it in a logo."""
-            # mainmenu imports these handles itself. On Android the package
-            # root may not expose private asset modules to a second import,
-            # even though the menu module already has the working handle.
-            _scene_assets = getattr(
-                mainmenu_module, '_classicassets', None)
-            if _scene_assets is None:
-                from bascenev1lib import _classicassets as _scene_assets
-
-            texture = getattr(_scene_assets.textures, 'star', None)
-            if texture is None:
-                return None
-            # Some mobile builds can expose a handle whose backing asset is
-            # unavailable. Force that lookup here so we can use the stock logo.
-            if texture.get() is None:
-                return None
-            return texture
-
-        def _epw_get_custom_logo_tex(self):
-            holiday = _holiday_menu_enabled()
-            previous_theme = getattr(
-                self, '_epw_holiday_logo_theme', None)
-            self._epw_holiday_logo_theme = 'HolidayMenu' if holiday else 'default'
-            if (previous_theme is not None
-                    and previous_theme != self._epw_holiday_logo_theme):
-                # The native update path rebuilds the wordmark when the
-                # language changes. Reuse that path so the logo's scale
-                # animation is recreated for the newly selected theme.
-                self._language = None
-            elif (previous_theme is None
-                    and getattr(self, '_logo_node', None) is not None):
-                # A hot reload can patch an already-running menu activity.
-                self._language = None
-            if holiday:
-                try:
-                    # This is assigned to a scene image node, so use the
-                    # bascenev1 handle and validate its backing asset first.
-                    texture = _resolve_holiday_star_texture()
-                    if texture is None:
-                        raise LookupError('star scene texture is unavailable')
-                    self._epw_holiday_logo_texture_active = True
-                    if not getattr(
-                            self, '_epw_holiday_logo_asset_logged', False):
-                        _holiday_diagnostic('star scene texture loaded')
-                        self._epw_holiday_logo_asset_logged = True
-                    return texture
-                except Exception:
-                    self._epw_holiday_logo_texture_active = False
-                    if not getattr(
-                            self, '_epw_holiday_logo_error_logged', False):
-                        self._epw_holiday_logo_error_logged = True
-                        _print_exception(
-                            'Could not load Holiday logo star texture')
-            else:
-                self._epw_holiday_logo_texture_active = False
-            return original_get_logo_texture(self)
-
-        def _epw_make_logo(self, *args, **kwargs):
-            if (kwargs.get('custom_texture') is None
-                    and _holiday_menu_enabled()):
-                try:
-                    # Scale the value the native logo animation drives only
-                    # when the scene star asset is really available.
-                    if _resolve_holiday_star_texture() is not None:
-                        scale_factor = 0.65
-                        if len(args) >= 3:
-                            args = list(args)
-                            args[2] *= scale_factor
-                            args = tuple(args)
-                        elif 'scale' in kwargs:
-                            kwargs = dict(kwargs)
-                            kwargs['scale'] *= scale_factor
-                except Exception:
-                    pass
-            return original_make_logo(self, *args, **kwargs)
-
-        activity_cls._get_custom_logo_tex = _epw_get_custom_logo_tex
-        activity_cls._make_logo = _epw_make_logo
-        activity_cls._epw_holiday_logo_patch = True
-        activity_cls._epw_holiday_logo_original = original_get_logo_texture
-        activity_cls._epw_holiday_logo_original_make_logo = original_make_logo
-        activity_cls._epw_holiday_logo_patch_version = 8
-        _holiday_diagnostic('logo hook installed')
+        if original_get_logo is not None:
+            activity_cls._get_custom_logo_tex = original_get_logo
+        if original_make_logo is not None:
+            activity_cls._make_logo = original_make_logo
+        for attribute in (
+                '_epw_holiday_logo_patch',
+                '_epw_holiday_logo_patch_version',
+                '_epw_holiday_logo_original',
+                '_epw_holiday_logo_original_make_logo'):
+            try:
+                delattr(activity_cls, attribute)
+            except AttributeError:
+                pass
+        _winter_diagnostic('stock main-menu logo restored')
     except Exception:
-        _print_exception('Could not install Holiday BombSquad logo replacement')
+        _print_exception('Could not restore stock main-menu logo')
 
 
-def _fr_install_holiday_map_hook(
+def _fr_install_winter_map_hook(
         activity_cls: Any = None,
         winter_texture_handle: Any = None,
         maps_module: Any = None) -> None:
@@ -7138,21 +7016,23 @@ def _fr_install_holiday_map_hook(
             activity_cls = _mainmenu_activity.MainMenuActivity
         if maps_module is None:
             import bascenev1lib.maps as maps_module
-        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 7:
+        if getattr(activity_cls, '_epw_winter_map_patch_version', 0) >= 1:
             return
 
+        # Reuse the true native method if an older EPW wrapper is still active.
         original_on_transition_in = getattr(
-            activity_cls, '_epw_holiday_map_original',
-            activity_cls.on_transition_in)
+            activity_cls, '_epw_winter_map_original',
+            getattr(activity_cls, '_epw_holiday_map_original',
+                    activity_cls.on_transition_in))
 
         def _epw_on_transition_in(self, *args, **kwargs):
-            if not _holiday_menu_enabled():
+            if not _winter_menu_enabled():
                 return original_on_transition_in(self, *args, **kwargs)
 
             original_the_pad = maps_module.ThePad
             lake_frigid = maps_module.LakeFrigid
 
-            class _HolidayMenuPad(original_the_pad):
+            class _WinterMenuPad(original_the_pad):
                 """The menu-sized pad with a winter surface and backdrop."""
 
                 @classmethod
@@ -7166,11 +7046,11 @@ def _fr_install_holiday_map_hook(
                             raise LookupError(
                                 'Lake Frigid scene texture is unavailable')
                         pad_data['tex'] = lake_texture
-                        _holiday_diagnostic(
+                        _winter_diagnostic(
                             'Lake Frigid platform texture loaded')
                     except Exception:
                         _print_exception(
-                            'Holiday platform texture unavailable; '
+                            'Winter platform texture unavailable; '
                             'using the stock The Pad texture')
                     try:
                         handle = winter_texture_handle
@@ -7178,26 +7058,27 @@ def _fr_install_holiday_map_hook(
                             # Use the handle already loaded by mainmenu; the
                             # Android package root may reject re-importing its
                             # private catalog-asset module here.
-                            _scene_catalog_assets = getattr(
-                                mainmenu_module, '_classiccatalogassets', None)
-                            if _scene_catalog_assets is None:
+                            scene_catalog_assets = getattr(
+                                mainmenu_module,
+                                '_classiccatalogassets', None)
+                            if scene_catalog_assets is None:
                                 from bascenev1lib import (
                                     _classiccatalogassets
-                                    as _scene_catalog_assets)
+                                    as scene_catalog_assets)
 
                             handle = (
-                                _scene_catalog_assets.textures
+                                scene_catalog_assets.textures
                                 .lake_frigid_preview)
                         preview_texture = handle.get()
                         if preview_texture is None:
                             raise LookupError(
                                 'Lake Frigid preview texture is unavailable')
                         pad_data['bgtex'] = preview_texture
-                        _holiday_diagnostic(
+                        _winter_diagnostic(
                             'Lake Frigid menu backdrop loaded')
                     except Exception:
                         _print_exception(
-                            'Holiday backdrop unavailable; '
+                            'Winter backdrop unavailable; '
                             'using the stock The Pad backdrop')
                     return pad_data
 
@@ -7207,17 +7088,16 @@ def _fr_install_holiday_map_hook(
                         self.background.color = (0.72, 0.82, 1.0)
                     except Exception:
                         _print_exception(
-                            'Could not tint the Holiday menu backdrop; '
+                            'Could not tint the Winter menu backdrop; '
                             'keeping its native color')
-                    _holiday_diagnostic('menu pad created')
+                    _winter_diagnostic('winter menu pad created')
 
-            maps_module.ThePad = _HolidayMenuPad
+            maps_module.ThePad = _WinterMenuPad
             try:
                 result = original_on_transition_in(self, *args, **kwargs)
             finally:
                 maps_module.ThePad = original_the_pad
 
-            # Keep the winter pad visible under the menu's normal grade.
             gnode = self.globalsnode
             gnode.tint = (0.96, 0.99, 1.06)
             gnode.ambient_color = (1.0, 1.02, 1.08)
@@ -7226,25 +7106,24 @@ def _fr_install_holiday_map_hook(
             return result
 
         activity_cls.on_transition_in = _epw_on_transition_in
-        activity_cls._epw_holiday_map_patch = True
-        activity_cls._epw_holiday_map_patch_version = 7
-        activity_cls._epw_holiday_map_original = original_on_transition_in
-        _holiday_diagnostic('menu scene hook installed')
+        activity_cls._epw_winter_map_patch_version = 1
+        activity_cls._epw_winter_map_original = original_on_transition_in
+        _winter_diagnostic('winter menu scene hook installed')
     except Exception:
-        _print_exception('Could not install Holiday main-menu map replacement')
+        _print_exception('Could not install Winter main-menu map replacement')
 
 
-def _install_holiday_hooks() -> None:
-    """Restore the saved theme and patch menu classes before first entry."""
+def _install_winter_hooks() -> None:
+    """Restore settings and patch the winter scene before first menu entry."""
     try:
         _restore_theme_preference()
     except Exception:
         _print_exception('Could not restore the EPW theme preference')
-    _holiday_diagnostic(
-        'main menu Holiday visuals: '
-        f'{"on" if _holiday_menu_enabled() else "off"}')
-    _fr_install_holiday_logo_hook()
-    _fr_install_holiday_map_hook()
+    _winter_diagnostic(
+        'main menu Winter scene: '
+        f'{"on" if _winter_menu_enabled() else "off"}')
+    _restore_stock_menu_logo()
+    _fr_install_winter_map_hook()
 
 
 def _fr_add_mainmenu_button(menu) -> None:
@@ -7425,7 +7304,7 @@ def _install_party_window_override() -> bool:
 # Installing here makes the UI replacement happen immediately when the
 # plugin module is imported, rather than relying only on __init__ ordering.
 _install_party_window_override()
-_install_holiday_hooks()
+_install_winter_hooks()
 
 
 def _hot_reload() -> None:
@@ -7460,7 +7339,7 @@ def _hot_reload() -> None:
         # Re-patch the party window factory and hooks
         _install_party_window_override()
         _install_hooks()
-        _install_holiday_hooks()
+        _install_winter_hooks()
         bui.screenmessage(f'EPW updated to {__version__} ✓', color=(0.4, 1.0, 0.6))
         bui.getsound('ding').play()
     except Exception:
@@ -7514,7 +7393,7 @@ class BetterPartyPlugin(babase.Plugin):
     def on_app_running(self) -> None:
         _install_party_window_override()
         _fr_install_mainmenu_button()
-        _install_holiday_hooks()
+        _install_winter_hooks()
         _fr_start()
         _fr_install_diag()
         try:
@@ -7530,7 +7409,7 @@ class BetterPartyPlugin(babase.Plugin):
         _migrate_history()
         _install_party_window_override()
         _install_hooks()
-        _install_holiday_hooks()
+        _install_winter_hooks()
 
 
 # A module hot-reload does not rerun Plugin.on_app_running().

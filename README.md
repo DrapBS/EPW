@@ -8,7 +8,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-<img src="https://img.shields.io/badge/VERSION-v3.67-00c8e8?style=for-the-badge" alt="Version 3.67">
+<img src="https://img.shields.io/badge/VERSION-v3.68-00c8e8?style=for-the-badge" alt="Version 3.68">
 <img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
 <img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
 <img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
@@ -53,7 +53,7 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 - **Custom Party Window:** redesigned layout, player list, and chat area.
 - **Animated interface:** visual particles, stars, orbs, glow, and other UI effects.
 - **Seasonal UI effect:** optional snowfall on the main menu and Party Window, with an On/Off option.
-- **Holiday theme:** festive red-and-green chat colors and symbol markers, animated lights, and Party Window garland. The Christmas-star BombSquad wordmark and icy main-menu scene are enabled automatically by default, independently of the Party Window color theme; both can be switched off from the style menu. Main-menu art uses the asset handles already loaded by BombSquad's menu module, including on Android, with the native scene preserved if an asset is unavailable.
+- **Winter theme:** cool blue chat colors and snowflake markers. The icy main-menu scene and snowfall are enabled by default independently of the Party Window color theme; the scene can be switched off from the style menu. The standard BombSquad wordmark stays in place.
 - **Theme system:** selectable themes, random theme, automatic theme, and custom colors.
 - **Effect controls:** Off, Low, and High effect levels, with adjustable animation speed.
 - **Chat utilities:** reply, translate, save, copy, chat history, quick replies, and command shortcuts.
@@ -73,7 +73,7 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 
 The theme system includes:
 
-Aurora, Neon Pink, Lava, Ocean, Toxic, Galaxy, Candy, Gold Rush, Frost, Holiday, Sunset, Matrix, Midnight, and Rainbow.
+Aurora, Neon Pink, Lava, Ocean, Toxic, Galaxy, Candy, Gold Rush, Frost, Winter, Sunset, Matrix, Midnight, and Rainbow.
 
 You can also use custom colors, random theme selection, and automatic theme switching.
 
@@ -93,7 +93,7 @@ You can also use custom colors, random theme selection, and automatic theme swit
 ## Quick Usage
 
 - Open the BombSquad party window to use the redesigned interface.
-- The Christmas-star wordmark and icy main-menu scene are on by default. Open the party window’s style menu and choose Holiday main menu: On/Off to control them. Choose Themes → Holiday separately for festive chat colors and symbol markers.
+- The icy Winter main-menu scene is on by default. Open the party window’s style menu and choose Winter main menu: On/Off to control it. Choose Themes → Winter separately for cool chat colors and snowflake markers.
 - Open Options → Menu snowfall to toggle the effect on the main menu and Party Window.
 - Open Options → Settings backup to copy or restore EPW settings. Backups include saved messages, favorite server addresses, and muted-player IDs; keep them private.
 - Open Options → Search chat to search the current game chat buffer and saved messages; use Player filter to choose an account name. EPW does not create or retain a separate transcript.
@@ -118,8 +118,8 @@ To enable release announcements, add a repository Actions secret named `DISCORD_
 - Confirm that `Enhanced_PartyWindow.py` is inside the correct `mods` directory.
 - Check that the file was downloaded completely and has the correct `.py` extension.
 - Reload the mods or restart BombSquad after replacing the file.
-- EPW writes a startup confirmation and failures to the game log and to a rotating `Enhanced_PartyWindow.log` in the user Python/mods directory; include either log when reporting a problem. Holiday compatibility messages are prefixed `EPW Holiday:`. Windows GUI builds do not have a visible terminal, so check the in-game log or this file instead.
-- On Android, the Christmas main-menu logo and scene are on by default and do not depend on the Party Window color theme. EPW v3.67 resolves the star and winter backdrop through BombSquad's already loaded main-menu asset handles, avoiding package-root import failures. If they are missing, check `Enhanced_PartyWindow.log` for `main menu Holiday visuals: on`, `star scene texture loaded`, and `Lake Frigid menu backdrop loaded`; errors after those lines identify which asset failed.
+- EPW writes a startup confirmation and failures to the game log and to a rotating `Enhanced_PartyWindow.log` in the user Python/mods directory; include either log when reporting a problem. Winter compatibility messages are prefixed `EPW Winter:`. Windows GUI builds do not have a visible terminal, so check the in-game log or this file instead.
+- On Android, the Winter main-menu scene is on by default and does not depend on the Party Window color theme. If it is missing, check `Enhanced_PartyWindow.log` for `main menu Winter scene: on`, `Lake Frigid platform texture loaded`, and `Lake Frigid menu backdrop loaded`.
 
 ## Credits
 

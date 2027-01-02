@@ -42,10 +42,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          NOTES_FILE=$(mktemp)
+          cat > "$NOTES_FILE" <<'EOF'
+          ## Install
+
+          Download `Enhanced_PartyWindow.py` and replace the copy in your BombSquad mods folder.
+
+          Android: `/storage/emulated/0/Android/data/net.froemling.bombsquad/files/mods/`
+
+          Restart BombSquad after replacing the file.
+
+          ## Changes
+
+          The seasonal theme is now named Winter. The icy menu scene and snow remain, while the standard BombSquad logo is restored and the decorative garland and lights are removed. Existing saved theme and menu settings migrate automatically.
+          EOF
           gh release create "${{ steps.version.outputs.version }}" \
             Enhanced_PartyWindow.py \
             --title "Enhanced Party Window ${{ steps.version.outputs.version }}" \
-            --notes "Auto-release from main branch."
+            --notes-file "$NOTES_FILE"
+          rm -f "$NOTES_FILE"
 
       - name: Notify Discord
         env:
