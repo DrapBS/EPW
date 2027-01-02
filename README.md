@@ -8,7 +8,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-<img src="https://img.shields.io/badge/VERSION-v3.68-00c8e8?style=for-the-badge" alt="Version 3.68">
+<img src="https://img.shields.io/badge/VERSION-v3.69-00c8e8?style=for-the-badge" alt="Version 3.69">
 <img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
 <img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
 <img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
@@ -53,7 +53,7 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 - **Custom Party Window:** redesigned layout, player list, and chat area.
 - **Animated interface:** visual particles, stars, orbs, glow, and other UI effects.
 - **Seasonal UI effect:** optional snowfall on the main menu and Party Window, with an On/Off option.
-- **Winter theme:** cool blue chat colors and snowflake markers. The icy main-menu scene and snowfall are enabled by default independently of the Party Window color theme; the scene can be switched off from the style menu. The standard BombSquad wordmark stays in place.
+- **Winter theme:** cool blue chat colors, snowflake markers, and profile accents. The icy main-menu scene and snowfall are enabled by default independently of the Party Window color theme; the scene can be switched off from the style menu. The fitted menu pad uses subtle stock ice reflections, and the standard BombSquad wordmark stays in place.
 - **Theme system:** selectable themes, random theme, automatic theme, and custom colors.
 - **Effect controls:** Off, Low, and High effect levels, with adjustable animation speed.
 - **Chat utilities:** reply, translate, save, copy, chat history, quick replies, and command shortcuts.
@@ -62,7 +62,7 @@ Enhanced Party Window (EPW) improves the standard BombSquad party interface with
 - **Settings backup:** export and restore EPW preferences, custom colors, saved messages, muted-player IDs, and EPW server favorites.
 - **Player tools:** player actions, nickname management, and convenient command shortcuts.
 - **Server Hub:** server history and favorites, search, sorting, ping refresh, and server entry management.
-- **Profile and friends integration:** profile access, friends interface, and inbox-related features.
+- **Profile and friends integration:** profile access with a winter snowflake accent, friends interface, and an inbox that opens immediately from cached data while sync continues separately.
 - **Notifications:** update notices, mention alerts, and configurable auto-greet behavior.
 - **Automatic updates:** checks GitHub at startup and every 10 seconds while BombSquad is open, using a cache-busted 8 KB version check; downloads, validates, installs, and hot-reloads the full script only when a newer version is available.
 

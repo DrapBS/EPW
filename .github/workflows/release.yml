@@ -54,7 +54,7 @@ jobs:
 
           ## Changes
 
-          The seasonal theme is now named Winter. The icy menu scene and snow remain, while the standard BombSquad logo is restored and the decorative garland and lights are removed. Existing saved theme and menu settings migrate automatically.
+          The fitted Winter menu pad now has subtle stock ice reflections, and player profiles have a blue frame with a snowflake badge. The inbox opens immediately from cached data instead of waiting for a network sync, avoiding the intermittent no-response behavior. The standard BombSquad wordmark remains in place.
           EOF
           gh release create "${{ steps.version.outputs.version }}" \
             Enhanced_PartyWindow.py \

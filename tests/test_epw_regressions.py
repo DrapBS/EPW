@@ -1392,7 +1392,10 @@ class EPWRegressionTests(unittest.TestCase):
                 events.append('lake-assets')
                 if lake_asset_missing['value']:
                     raise RuntimeError('mobile Lake Frigid asset unavailable')
-                return {'tex': 'lake-frigid-texture'}
+                return {
+                    'tex': 'lake-frigid-texture',
+                    'tex_reflections': 'lake-frigid-reflections',
+                }
 
         maps_module = types.SimpleNamespace(
             ThePad=FakeThePad, LakeFrigid=FakeLakeFrigid)
@@ -1471,6 +1474,12 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(created_nodes[1].attrs['mesh'], 'menu-bgmesh')
         self.assertEqual(
             created_nodes[1].attrs['color_texture'], 'lake-frigid-preview')
+        self.assertEqual(created_nodes[2].attrs['mesh'], 'pad-mesh')
+        self.assertEqual(
+            created_nodes[2].attrs['color_texture'],
+            'lake-frigid-reflections')
+        self.assertTrue(created_nodes[2].attrs['overlay'])
+        self.assertEqual(created_nodes[2].attrs['opacity'], 0.12)
         self.assertEqual(activity.map.background.color, (0.72, 0.82, 1.0))
         self.assertEqual(globalsnode.tint, (0.96, 0.99, 1.06))
         self.assertEqual(globalsnode.ambient_color, (1.0, 1.02, 1.08))
@@ -1482,11 +1491,12 @@ class EPWRegressionTests(unittest.TestCase):
         lake_asset_missing['value'] = True
         preview_asset_missing['value'] = True
         activity.on_transition_in()
-        self.assertEqual(created_nodes[2].attrs['color_texture'], 'wood-texture')
-        self.assertEqual(created_nodes[3].attrs['color_texture'], 'menu-bgtex')
+        self.assertEqual(created_nodes[3].attrs['color_texture'], 'wood-texture')
+        self.assertEqual(created_nodes[4].attrs['color_texture'], 'menu-bgtex')
         self.assertEqual(len(failures), 2)
         self.assertIn('Lake Frigid platform texture loaded', diagnostics)
         self.assertIn('Lake Frigid menu backdrop loaded', diagnostics)
+        self.assertIn('frozen lake reflections loaded on native pad', diagnostics)
         self.assertIn('winter menu scene hook installed', diagnostics)
 
         config['BetterParty_WinterMenu'] = False
@@ -1524,10 +1534,32 @@ class EPWRegressionTests(unittest.TestCase):
             '_FR': state,
             '_FrInboxWindow': FakeInboxWindow,
         }
-        state.refresh_friends = lambda callback: callback({'status': 200})
+        def delayed_sync(_callback):
+            raise AssertionError('opening the inbox must not wait for sync')
+        state.refresh_friends = delayed_sync
         _load_friend_nodes(namespace, {'_fr_open_inbox'})
 
         namespace['_fr_open_inbox']()
+        namespace['_fr_open_inbox']()
+
+        self.assertEqual(opened, [True])
+        self.assertIsInstance(state.inbox_window, FakeInboxWindow)
+
+    def test_inbox_replaces_a_stale_closed_window_reference(self):
+        opened = []
+
+        class FakeInboxWindow:
+            def __init__(self):
+                opened.append(True)
+                self._root = types.SimpleNamespace(exists=lambda: True)
+                state.inbox_window = self
+
+        stale = types.SimpleNamespace(
+            _root=types.SimpleNamespace(exists=lambda: False))
+        state = types.SimpleNamespace(inbox_window=stale)
+        namespace = {'_FR': state, '_FrInboxWindow': FakeInboxWindow}
+        _load_friend_nodes(namespace, {'_fr_open_inbox'})
+
         namespace['_fr_open_inbox']()
 
         self.assertEqual(opened, [True])
@@ -1621,6 +1653,29 @@ class EPWRegressionTests(unittest.TestCase):
 
         self.assertEqual(ast.unparse(close_position.elts[0]), 'W - 56')
         self.assertEqual(ast.unparse(title_position.elts[0]), 'W / 2')
+
+    def test_winter_profile_has_blue_frame_and_snowflake_badge(self):
+        friends_tree = ast.parse(_friends_source())
+        profile_class = next(
+            node for node in friends_tree.body
+            if isinstance(node, ast.ClassDef) and node.name == '_FrProfile')
+        build_head = next(
+            node for node in profile_class.body
+            if isinstance(node, ast.FunctionDef) and node.name == '_build_head')
+        avatar_call = next(
+            node for node in ast.walk(build_head)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == '_fr_avatar_btn')
+        frame_color = next(
+            keyword.value for keyword in avatar_call.keywords
+            if keyword.arg == 'frame_color')
+        snowflake = next(
+            node for node in ast.walk(build_head)
+            if isinstance(node, ast.Constant) and node.value == '❄')
+
+        self.assertEqual(ast.unparse(frame_color), '(0.3, 0.72, 1.0)')
+        self.assertIsNotNone(snowflake)
 
     def test_overlay_close_releases_tracked_inbox_reference(self):
         class FakeOverlay:
