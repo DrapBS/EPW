@@ -76,7 +76,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.62 > 3.63 (Use the fitted menu pad with an icy surface texture)
 # Updated: 3.63 > 3.64 (Make Holiday logo and menu assets Android-safe)
 # Updated: 3.64 > 3.65 (Persist Android theme and install menu hooks early)
-__version__ = 'v3.65'
+# Updated: 3.65 > 3.66 (Enable Holiday main-menu visuals by default)
+__version__ = 'v3.66'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -321,6 +322,7 @@ def _popup_scale() -> float:
 
 _FX_T0 = time.time()
 _CFG_THEME = 'BetterParty_Theme'
+_CFG_HOLIDAY_MENU = 'BetterParty_HolidayMenu'
 _THEME_PREF_FORMAT = 'epw-theme-preference'
 _THEME_PREF_VERSION = 1
 _THEME_PREF_FILENAME = 'Enhanced_PartyWindow.theme.json'
@@ -670,6 +672,8 @@ _I18N: Dict[str, Dict[str, str]] = {
     'st_custom': {'en': 'Custom colors', 'ar': 'ألوان مخصصة', 'es': 'Colores personalizados', 'fr': 'Couleurs personnalisées'},
     'st_random': {'en': 'Random theme', 'ar': 'ثيم عشوائي', 'es': 'Tema aleatorio', 'fr': 'Thème aléatoire'},
     'st_auto': {'en': 'Auto theme: {s}', 'ar': 'ثيم تلقائي: {s}', 'es': 'Tema automático: {s}', 'fr': 'Thème auto : {s}'},
+    'st_holiday_menu': {'en': 'Holiday main menu: {s}', 'ar': 'القائمة الرئيسية الاحتفالية: {s}', 'es': 'Menú navideño: {s}', 'fr': 'Menu principal festif : {s}'},
+    'st_holiday_menu_restart': {'en': 'Restart BombSquad to refresh the menu scene.', 'ar': 'أعد تشغيل BombSquad لتحديث مشهد القائمة.', 'es': 'Reinicia BombSquad para actualizar la escena del menú.', 'fr': 'Redémarrez BombSquad pour actualiser la scène du menu.'},
     'st_fx': {'en': 'Effects: {s}', 'ar': 'المؤثرات: {s}', 'es': 'Efectos: {s}', 'fr': 'Effets : {s}'},
     'st_speed': {'en': 'Speed: {s}', 'ar': 'السرعة: {s}', 'es': 'Velocidad: {s}', 'fr': 'Vitesse : {s}'},
     'st_anim': {'en': 'Animation speed: {s}', 'ar': 'سرعة الحركة: {s}', 'es': 'Velocidad de animación: {s}', 'fr': "Vitesse d'animation : {s}"},
@@ -781,6 +785,11 @@ def _theme_preference_path() -> str:
 
 def _valid_theme_preference(theme: Any) -> bool:
     return isinstance(theme, str) and theme in set(THEMES) | {'Custom'}
+
+
+def _holiday_menu_enabled() -> bool:
+    """Return whether the independent Holiday main-menu skin is enabled."""
+    return bool(babase.app.config.get(_CFG_HOLIDAY_MENU, True))
 
 
 def _save_theme_preference(theme: str) -> bool:
@@ -2385,14 +2394,16 @@ _SETTINGS_BACKUP_FORMAT = 'epw-settings'
 _SETTINGS_BACKUP_VERSION = 1
 _MAX_SETTINGS_BACKUP_CHARS = 65536
 _BACKUP_SETTING_KEYS = (
-    _CFG_THEME, _CFG_FX, _CFG_SPEED, _CFG_HUB_TAB, _CFG_HUB_SORT, _CFG_AUTO,
+    _CFG_THEME, _CFG_HOLIDAY_MENU, _CFG_FX, _CFG_SPEED, _CFG_HUB_TAB,
+    _CFG_HUB_SORT, _CFG_AUTO,
     _CFG_MENU_SNOW,
     _CFG_SAVED_MSGS, _CFG_MUTED_PLAYERS, _CFG_TRANS_LANG, _CFG_LANG, _CFG_TEXTURE,
     _CFG_TEXTURE_NAME, _CFG_RECONNECT, _CFG_ALERTS, _CFG_QUICK, _CFG_CMDS,
     _CFG_AUTO_SEND, _CFG_TRANS_SRC_O, _CFG_TRANS_TGT_O, _CFG_TRANS_SRC_Y,
     _CFG_TRANS_TGT_Y, 'BetterParty_AutoGreet', 'PartyWindow_Wave_Colors')
 _BACKUP_BOOL_KEYS = {
-    _CFG_AUTO, _CFG_MENU_SNOW, _CFG_RECONNECT, _CFG_ALERTS, _CFG_AUTO_SEND,
+    _CFG_HOLIDAY_MENU, _CFG_AUTO, _CFG_MENU_SNOW, _CFG_RECONNECT,
+    _CFG_ALERTS, _CFG_AUTO_SEND,
     'BetterParty_AutoGreet'}
 _BACKUP_LIST_LIMITS = {
     _CFG_SAVED_MSGS: _MAX_SAVED_MSGS,
@@ -6036,8 +6047,12 @@ class BetterPartyWindow(bui.Window):
                               if sp in _SPEED_VALUES else 1))
         self._popup(
             'style', self._style_btn,
-            ['themes', 'custom', 'random', 'auto', 'texture', 'fx', 'speed'],
-            [_T('st_themes', n=self._theme_name), _T('st_custom'), _T('st_random'),
+            ['themes', 'holiday_menu', 'custom', 'random', 'auto',
+             'texture', 'fx', 'speed'],
+            [_T('st_themes', n=self._theme_name),
+             _T('st_holiday_menu', s=_T(
+                 'on' if _holiday_menu_enabled() else 'off')),
+             _T('st_custom'), _T('st_random'),
              _T('st_auto', s=_T('on' if self._auto else 'off')),
              _T('st_texture', n=_tex_display_name()),
              _T('st_fx', s=_T('fx_%d' % self._fx_level)),
@@ -6062,6 +6077,14 @@ class BetterPartyWindow(bui.Window):
             self._popup('theme', self._style_btn, names, names,
                         self._theme_name if self._theme_name in names
                         else 'Aurora')
+        elif choice == 'holiday_menu':
+            enabled = not _holiday_menu_enabled()
+            cfg[_CFG_HOLIDAY_MENU] = enabled
+            cfg.commit()
+            _holiday_diagnostic(
+                f'main menu Holiday visuals: {"on" if enabled else "off"}')
+            bui.screenmessage(
+                _T('st_holiday_menu_restart'), color=(0.8, 0.9, 1))
         elif choice == 'texture':
             texture_choices = _TEX_NAMES + [_TEXTURE_NAME_CHOICE]
             texture_display = _TEX_NAMES + [_T('tex_name_item')]
@@ -6999,7 +7022,7 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
             activity_cls = _mainmenu_activity.MainMenuActivity
         # Use a version marker instead of a boolean here: a hot-reloaded EPW
         # module can encounter a class already patched by an older EPW copy.
-        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 6:
+        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 7:
             return
 
         current_get_logo_texture = activity_cls._get_custom_logo_tex
@@ -7025,11 +7048,10 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
             return texture
 
         def _epw_get_custom_logo_tex(self):
-            holiday = (
-                babase.app.config.get(_CFG_THEME, 'Aurora') == 'Holiday')
+            holiday = _holiday_menu_enabled()
             previous_theme = getattr(
                 self, '_epw_holiday_logo_theme', None)
-            self._epw_holiday_logo_theme = 'Holiday' if holiday else 'default'
+            self._epw_holiday_logo_theme = 'HolidayMenu' if holiday else 'default'
             if (previous_theme is not None
                     and previous_theme != self._epw_holiday_logo_theme):
                 # The native update path rebuilds the wordmark when the
@@ -7066,8 +7088,7 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
 
         def _epw_make_logo(self, *args, **kwargs):
             if (kwargs.get('custom_texture') is None
-                    and babase.app.config.get(_CFG_THEME, 'Aurora')
-                    == 'Holiday'):
+                    and _holiday_menu_enabled()):
                 try:
                     # Scale the value the native logo animation drives only
                     # when the scene star asset is really available.
@@ -7089,7 +7110,7 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
         activity_cls._epw_holiday_logo_patch = True
         activity_cls._epw_holiday_logo_original = original_get_logo_texture
         activity_cls._epw_holiday_logo_original_make_logo = original_make_logo
-        activity_cls._epw_holiday_logo_patch_version = 6
+        activity_cls._epw_holiday_logo_patch_version = 7
         _holiday_diagnostic('logo hook installed')
     except Exception:
         _print_exception('Could not install Holiday BombSquad logo replacement')
@@ -7106,7 +7127,7 @@ def _fr_install_holiday_map_hook(
             activity_cls = _mainmenu_activity.MainMenuActivity
         if maps_module is None:
             import bascenev1lib.maps as maps_module
-        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 5:
+        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 6:
             return
 
         original_on_transition_in = getattr(
@@ -7114,7 +7135,7 @@ def _fr_install_holiday_map_hook(
             activity_cls.on_transition_in)
 
         def _epw_on_transition_in(self, *args, **kwargs):
-            if babase.app.config.get(_CFG_THEME, 'Aurora') != 'Holiday':
+            if not _holiday_menu_enabled():
                 return original_on_transition_in(self, *args, **kwargs)
 
             original_the_pad = maps_module.ThePad
@@ -7188,7 +7209,7 @@ def _fr_install_holiday_map_hook(
 
         activity_cls.on_transition_in = _epw_on_transition_in
         activity_cls._epw_holiday_map_patch = True
-        activity_cls._epw_holiday_map_patch_version = 5
+        activity_cls._epw_holiday_map_patch_version = 6
         activity_cls._epw_holiday_map_original = original_on_transition_in
         _holiday_diagnostic('menu scene hook installed')
     except Exception:
@@ -7201,6 +7222,9 @@ def _install_holiday_hooks() -> None:
         _restore_theme_preference()
     except Exception:
         _print_exception('Could not restore the EPW theme preference')
+    _holiday_diagnostic(
+        'main menu Holiday visuals: '
+        f'{"on" if _holiday_menu_enabled() else "off"}')
     _fr_install_holiday_logo_hook()
     _fr_install_holiday_map_hook()
 

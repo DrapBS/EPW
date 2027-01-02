@@ -148,6 +148,7 @@ class EPWRegressionTests(unittest.TestCase):
             '_MAX_SAVED_MSGS': 50,
             '_MAX_MUTED_PLAYERS': 200,
             '_CFG_THEME': 'BetterParty_Theme',
+            '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
             '_CFG_FX': 'BetterParty_FX',
             '_CFG_SPEED': 'BetterParty_Speed',
             '_CFG_HUB_TAB': 'BetterParty_HubTab',
@@ -170,7 +171,8 @@ class EPWRegressionTests(unittest.TestCase):
             '_CFG_TRANS_SRC_Y': 'BetterParty_TransSrcY',
             '_CFG_TRANS_TGT_Y': 'BetterParty_TransTgtY',
             '_BACKUP_SETTING_KEYS': (
-                'BetterParty_Theme', 'BetterParty_FX',
+                'BetterParty_Theme', 'BetterParty_HolidayMenu',
+                'BetterParty_FX',
                 'BetterParty_Speed', 'BetterParty_HubTab',
                 'BetterParty_HubSort', 'BetterParty_Auto',
                 'BetterParty_MenuSnow',
@@ -184,7 +186,8 @@ class EPWRegressionTests(unittest.TestCase):
                 'BetterParty_TransTgtY', 'BetterParty_AutoGreet',
                 'PartyWindow_Wave_Colors'),
             '_BACKUP_BOOL_KEYS': {
-                'BetterParty_Auto', 'BetterParty_MenuSnow',
+                'BetterParty_HolidayMenu', 'BetterParty_Auto',
+                'BetterParty_MenuSnow',
                 'BetterParty_Reconnect',
                 'BetterParty_Alerts', 'BetterParty_AutoSend',
                 'BetterParty_AutoGreet'},
@@ -307,6 +310,7 @@ class EPWRegressionTests(unittest.TestCase):
         data['favorites'] = [
             {'addr': 'new.example', 'port': 5432, 'name': 'New EPW fav'}]
         data['settings']['BetterParty_Theme'] = 'Holiday'
+        data['settings']['BetterParty_HolidayMenu'] = False
         payload = json.dumps(data)
         settings, favorites = namespace['_parse_settings_backup'](payload)
         namespace['_apply_settings_backup'](settings, favorites)
@@ -318,6 +322,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(config.commit_count, 1)
         self.assertEqual(namespace['_saved_themes'], ['Holiday'])
         self.assertEqual(config['BetterParty_Theme'], 'Holiday')
+        self.assertIs(config['BetterParty_HolidayMenu'], False)
         self.assertIs(config['BetterParty_MenuSnow'], True)
         self.assertEqual(
             config['BetterParty_MutedPlayers'],
@@ -344,6 +349,11 @@ class EPWRegressionTests(unittest.TestCase):
         invalid['settings'] = {'BetterParty_Auto': 'yes'}
         with self.assertRaises(ValueError):
             parse_backup(json.dumps(invalid))
+
+        invalid_menu = dict(payload)
+        invalid_menu['settings'] = {'BetterParty_HolidayMenu': 'yes'}
+        with self.assertRaises(ValueError):
+            parse_backup(json.dumps(invalid_menu))
 
         invalid_mutes = dict(payload)
         invalid_mutes['settings'] = {
@@ -1163,6 +1173,18 @@ class EPWRegressionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_theme('not-a-theme')
 
+    def test_holiday_main_menu_defaults_on_independent_of_color_theme(self):
+        config = {'BetterParty_Theme': 'Midnight'}
+        namespace = {
+            'babase': types.SimpleNamespace(
+                app=types.SimpleNamespace(config=config)),
+            '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
+        }
+        _load_nodes(namespace, {'_holiday_menu_enabled'})
+        self.assertTrue(namespace['_holiday_menu_enabled']())
+        config['BetterParty_HolidayMenu'] = False
+        self.assertFalse(namespace['_holiday_menu_enabled']())
+
     def test_theme_preference_seeds_and_recovers_from_invalid_file(self):
         with tempfile.TemporaryDirectory() as theme_dir:
             config = _FakeConfig()
@@ -1207,6 +1229,8 @@ class EPWRegressionTests(unittest.TestCase):
         calls = []
         namespace = {
             '_restore_theme_preference': lambda: calls.append('restore'),
+            '_holiday_menu_enabled': lambda: True,
+            '_holiday_diagnostic': lambda _message: None,
             '_fr_install_holiday_logo_hook': lambda: calls.append('logo'),
             '_fr_install_holiday_map_hook': lambda: calls.append('map'),
         }
@@ -1221,7 +1245,7 @@ class EPWRegressionTests(unittest.TestCase):
         star_texture = types.SimpleNamespace(get=lambda: 'native-star')
 
         class FakeMainMenuActivity:
-            _epw_holiday_logo_patch_version = 5
+            _epw_holiday_logo_patch_version = 6  # Simulate the v3.65 hook.
 
             def __init__(self):
                 self._language = 'en'
@@ -1235,9 +1259,15 @@ class EPWRegressionTests(unittest.TestCase):
                 self._logo_node = types.SimpleNamespace(
                     scale=(2000.0, 2000.0))
 
-        config = {'BetterParty_Theme': 'Holiday'}
+        config = {
+            'BetterParty_Theme': 'Midnight',
+            'BetterParty_HolidayMenu': True,
+        }
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
+            '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
+            '_holiday_menu_enabled': (
+                lambda: bool(config.get('BetterParty_HolidayMenu', True))),
             '_print_exception': lambda message: self.fail(message),
             'babase': types.SimpleNamespace(
                 app=types.SimpleNamespace(config=config)),
@@ -1259,14 +1289,14 @@ class EPWRegressionTests(unittest.TestCase):
             self.assertEqual(activity._make_logo_call[2], 0.65)
             self.assertNotIn('custom_texture', activity._make_logo_call[4])
             self.assertEqual(
-                FakeMainMenuActivity._epw_holiday_logo_patch_version, 6)
+                FakeMainMenuActivity._epw_holiday_logo_patch_version, 7)
 
-            config['BetterParty_Theme'] = 'Aurora'
+            config['BetterParty_HolidayMenu'] = False
             self.assertEqual(
                 activity._get_custom_logo_tex(), 'legacy-logo-wrapper')
             self.assertIsNone(activity._language)
 
-            config['BetterParty_Theme'] = 'Holiday'
+            config['BetterParty_HolidayMenu'] = True
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
             self.assertIs(activity._get_custom_logo_tex(), star_texture)
             self.assertIsNone(activity._language)
@@ -1282,7 +1312,10 @@ class EPWRegressionTests(unittest.TestCase):
                 self._logo_node = types.SimpleNamespace(
                     scale=(2000.0, 2000.0))
 
-        config = {'BetterParty_Theme': 'Holiday'}
+        config = {
+            'BetterParty_Theme': 'Midnight',
+            'BetterParty_HolidayMenu': True,
+        }
         assets_module = types.ModuleType('bascenev1lib')
         assets_module.__path__ = []
         assets_module._classicassets = types.SimpleNamespace(
@@ -1290,6 +1323,9 @@ class EPWRegressionTests(unittest.TestCase):
                 get=lambda: (_ for _ in ()).throw(KeyError('star')))))
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
+            '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
+            '_holiday_menu_enabled': (
+                lambda: bool(config.get('BetterParty_HolidayMenu', True))),
             '_print_exception': lambda _message: None,
             '_holiday_diagnostic': lambda _message: None,
             'babase': types.SimpleNamespace(
@@ -1360,7 +1396,7 @@ class EPWRegressionTests(unittest.TestCase):
         bs = types.SimpleNamespace(newnode=newnode)
 
         class FakeMainMenuActivity:
-            _epw_holiday_map_patch_version = 4  # Simulate the v3.63 hook.
+            _epw_holiday_map_patch_version = 5  # Simulate the v3.64 hook.
 
             def __init__(self):
                 self.globalsnode = globalsnode
@@ -1373,7 +1409,10 @@ class EPWRegressionTests(unittest.TestCase):
         FakeMainMenuActivity._epw_holiday_map_original = (
             FakeMainMenuActivity.on_transition_in)
 
-        config = {'BetterParty_Theme': 'Holiday'}
+        config = {
+            'BetterParty_Theme': 'Midnight',
+            'BetterParty_HolidayMenu': True,
+        }
 
         def get_preview_texture():
             if preview_asset_missing['value']:
@@ -1383,6 +1422,9 @@ class EPWRegressionTests(unittest.TestCase):
         winter_texture_handle = types.SimpleNamespace(get=get_preview_texture)
         namespace = {
             '_CFG_THEME': 'BetterParty_Theme',
+            '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
+            '_holiday_menu_enabled': (
+                lambda: bool(config.get('BetterParty_HolidayMenu', True))),
             '_print_exception': failures.append,
             '_holiday_diagnostic': diagnostics.append,
             'bs': bs,
@@ -1412,7 +1454,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(globalsnode.vignette_outer, (0.62, 0.70, 0.84))
         self.assertEqual(globalsnode.vignette_inner, (0.96, 0.98, 1.0))
         self.assertIs(maps_module.ThePad, FakeThePad)
-        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 5)
+        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 6)
 
         lake_asset_missing['value'] = True
         preview_asset_missing['value'] = True
@@ -1424,7 +1466,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertIn('Lake Frigid menu backdrop loaded', diagnostics)
         self.assertIn('menu scene hook installed', diagnostics)
 
-        config['BetterParty_Theme'] = 'Aurora'
+        config['BetterParty_HolidayMenu'] = False
         activity.on_transition_in()
         self.assertIsInstance(activity.map, FakeThePad)
         self.assertTrue(activity.map.main_menu_style)
