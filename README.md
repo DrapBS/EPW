@@ -8,7 +8,7 @@ A redesigned BombSquad party window with animated visuals, customizable themes, 
 
 <br>
 
-<img src="https://img.shields.io/badge/VERSION-v3.64-00c8e8?style=for-the-badge" alt="Version 3.64">
+<img src="https://img.shields.io/badge/VERSION-v3.65-00c8e8?style=for-the-badge" alt="Version 3.65">
 <img src="https://img.shields.io/badge/BOMBSQUAD_API-9-orange?style=for-the-badge" alt="BombSquad API 9">
 <img src="https://img.shields.io/badge/LICENSE-MIT-00d68f?style=for-the-badge" alt="MIT License">
 <img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20PC%20%7C%20MAC-lightgrey?style=for-the-badge" alt="Platforms">
@@ -119,7 +119,7 @@ To enable release announcements, add a repository Actions secret named `DISCORD_
 - Check that the file was downloaded completely and has the correct `.py` extension.
 - Reload the mods or restart BombSquad after replacing the file.
 - EPW writes a startup confirmation and failures to the game log and to a rotating `Enhanced_PartyWindow.log` in the user Python/mods directory; include either log when reporting a problem. Holiday compatibility messages are prefixed `EPW Holiday:`. Windows GUI builds do not have a visible terminal, so check the in-game log or this file instead.
-- On Android, install the release in the mods directory above, restart BombSquad, select Holiday, then check `Enhanced_PartyWindow.log` for the Holiday asset and menu-hook results if the logo or winter scene is missing.
+- On Android, select Holiday once in EPW’s theme picker. EPW stores that selection in `Enhanced_PartyWindow.theme.json` in the mods directory and restores it before installing the menu hooks. If a previous version reset the choice, select Holiday once after installing v3.65. If the logo or winter scene is missing, check `Enhanced_PartyWindow.log` for the active theme and asset results.
 
 ## Credits
 

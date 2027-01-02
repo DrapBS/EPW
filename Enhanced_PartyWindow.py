@@ -11,6 +11,7 @@ import os
 import random
 import socket
 import sys
+import tempfile
 import textwrap
 import threading
 import time
@@ -74,7 +75,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.61 > 3.62 (Replace the wooden menu platform with a fitted ice map)
 # Updated: 3.62 > 3.63 (Use the fitted menu pad with an icy surface texture)
 # Updated: 3.63 > 3.64 (Make Holiday logo and menu assets Android-safe)
-__version__ = 'v3.64'
+# Updated: 3.64 > 3.65 (Persist Android theme and install menu hooks early)
+__version__ = 'v3.65'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -319,6 +321,9 @@ def _popup_scale() -> float:
 
 _FX_T0 = time.time()
 _CFG_THEME = 'BetterParty_Theme'
+_THEME_PREF_FORMAT = 'epw-theme-preference'
+_THEME_PREF_VERSION = 1
+_THEME_PREF_FILENAME = 'Enhanced_PartyWindow.theme.json'
 _CFG_FX = 'BetterParty_FX'
 _CFG_SPEED = 'BetterParty_Speed'
 _CFG_HISTORY = 'BetterParty_ServerHistory'
@@ -761,6 +766,104 @@ THEMES: Dict[str, Dict[str, Any]] = {
                     tex=('star', 'heart', 'circleSoft'), dir=1),
 }
 THEME_ORDER = list(THEMES.keys())
+
+
+def _theme_preference_path() -> str:
+    """Return a durable EPW theme-preference path in the user mods folder."""
+    try:
+        directory = babase.app.env.python_directory_user
+    except Exception:
+        directory = None
+    if not directory:
+        directory = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(directory, _THEME_PREF_FILENAME)
+
+
+def _valid_theme_preference(theme: Any) -> bool:
+    return isinstance(theme, str) and theme in set(THEMES) | {'Custom'}
+
+
+def _save_theme_preference(theme: str) -> bool:
+    """Atomically save a validated theme preference for the next launch."""
+    if not _valid_theme_preference(theme):
+        raise ValueError('Unknown EPW theme preference')
+    path = _theme_preference_path()
+    directory = os.path.dirname(path)
+    temp_path = None
+    try:
+        os.makedirs(directory, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+                'w', encoding='utf-8', dir=directory,
+                prefix='.epw-theme-', suffix='.tmp', delete=False) as stream:
+            temp_path = stream.name
+            json.dump({
+                'format': _THEME_PREF_FORMAT,
+                'version': _THEME_PREF_VERSION,
+                'theme': theme,
+            }, stream, separators=(',', ':'))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp_path, path)
+        return True
+    except Exception:
+        if temp_path is not None:
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
+        _holiday_diagnostic(
+            'could not write the durable theme preference; '
+            'the BombSquad app setting remains the fallback')
+        return False
+
+
+def _restore_theme_preference() -> str:
+    """Restore the EPW theme before main-menu visual hooks are installed."""
+    config = babase.app.config
+    config_theme = config.get(_CFG_THEME, 'Aurora')
+    if not _valid_theme_preference(config_theme):
+        config_theme = 'Aurora'
+
+    theme = config_theme
+    source = 'BombSquad app config'
+    preference_exists = False
+    try:
+        with open(_theme_preference_path(), 'r', encoding='utf-8') as stream:
+            preference_exists = True
+            payload = json.load(stream)
+        if (not isinstance(payload, dict)
+                or set(payload) != {'format', 'version', 'theme'}
+                or payload.get('format') != _THEME_PREF_FORMAT
+                or type(payload.get('version')) is not int
+                or payload.get('version') != _THEME_PREF_VERSION
+                or not _valid_theme_preference(payload.get('theme'))):
+            raise ValueError('Invalid EPW theme preference')
+        theme = payload['theme']
+        source = 'EPW preference file'
+    except FileNotFoundError:
+        source = 'BombSquad app config (initial preference)'
+    except Exception:
+        source = 'BombSquad app config (EPW preference fallback)'
+        if preference_exists:
+            _holiday_diagnostic(
+                'invalid saved theme preference; using app config')
+        else:
+            _holiday_diagnostic(
+                'could not read theme preference; using app config')
+
+    if config.get(_CFG_THEME) != theme:
+        config[_CFG_THEME] = theme
+        try:
+            config.commit()
+        except Exception:
+            _print_exception('Could not sync the restored EPW theme to app config')
+
+    if not preference_exists or 'fallback' in source:
+        if _save_theme_preference(theme):
+            source += '; EPW preference file seeded'
+
+    _holiday_diagnostic(f'active theme: {theme} (source: {source})')
+    return theme
 
 
 def _get_theme(name: str) -> Dict[str, Any]:
@@ -2576,6 +2679,8 @@ def _apply_settings_backup(settings: Dict[str, Any],
         saved[key] = dict(favorite)
     cfg['Saved Servers'] = saved
     cfg.commit()
+    if _CFG_THEME in settings:
+        _save_theme_preference(settings[_CFG_THEME])
 
 
 def _options_items() -> Tuple[List[str], List[str]]:
@@ -6013,6 +6118,7 @@ class BetterPartyWindow(bui.Window):
         self._bg_color_b = self._theme['b']
         cfg[_CFG_THEME] = name
         cfg.commit()
+        _save_theme_preference(name)
         self._fx.set_theme(self._theme)
         self._update_holiday_decorations()
         self._refresh_chat_theme()
@@ -6053,6 +6159,7 @@ class BetterPartyWindow(bui.Window):
                                               list(self._bg_color_b)]
             cfg[_CFG_THEME] = 'Custom'
             cfg.commit()
+            _save_theme_preference('Custom')
             self._blend_from = self._color
             self._blend_t0 = time.time()
             self._theme_name = 'Custom'
@@ -7088,6 +7195,16 @@ def _fr_install_holiday_map_hook(
         _print_exception('Could not install Holiday main-menu map replacement')
 
 
+def _install_holiday_hooks() -> None:
+    """Restore the saved theme and patch menu classes before first entry."""
+    try:
+        _restore_theme_preference()
+    except Exception:
+        _print_exception('Could not restore the EPW theme preference')
+    _fr_install_holiday_logo_hook()
+    _fr_install_holiday_map_hook()
+
+
 def _fr_add_mainmenu_button(menu) -> None:
     """Add the Inbox button inside MainMenuWindow's root widget.
 
@@ -7266,6 +7383,7 @@ def _install_party_window_override() -> bool:
 # Installing here makes the UI replacement happen immediately when the
 # plugin module is imported, rather than relying only on __init__ ordering.
 _install_party_window_override()
+_install_holiday_hooks()
 
 
 def _hot_reload() -> None:
@@ -7300,8 +7418,7 @@ def _hot_reload() -> None:
         # Re-patch the party window factory and hooks
         _install_party_window_override()
         _install_hooks()
-        _fr_install_holiday_logo_hook()
-        _fr_install_holiday_map_hook()
+        _install_holiday_hooks()
         bui.screenmessage(f'EPW updated to {__version__} ✓', color=(0.4, 1.0, 0.6))
         bui.getsound('ding').play()
     except Exception:
@@ -7355,8 +7472,7 @@ class BetterPartyPlugin(babase.Plugin):
     def on_app_running(self) -> None:
         _install_party_window_override()
         _fr_install_mainmenu_button()
-        _fr_install_holiday_logo_hook()
-        _fr_install_holiday_map_hook()
+        _install_holiday_hooks()
         _fr_start()
         _fr_install_diag()
         try:
@@ -7372,6 +7488,7 @@ class BetterPartyPlugin(babase.Plugin):
         _migrate_history()
         _install_party_window_override()
         _install_hooks()
+        _install_holiday_hooks()
 
 
 # A module hot-reload does not rerun Plugin.on_app_running().

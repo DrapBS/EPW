@@ -204,8 +204,11 @@ class EPWRegressionTests(unittest.TestCase):
             '_LANG_IN': {'en': {}, 'ar': {}, 'es': {}, 'fr': {}},
             '_TRANS_LANGS': {'Auto Detect': 'auto', 'English': 'en'},
             '_TEX_NAMES': ['Sky'],
-            'THEMES': {'Aurora': {}},
+            'THEMES': {'Aurora': {}, 'Holiday': {}},
+            '_save_theme_preference': lambda theme: saved_themes.append(theme),
         }
+        saved_themes = []
+        namespace['_saved_themes'] = saved_themes
         _load_nodes(
             namespace,
             {'_srv_key', '_validate_settings_backup',
@@ -303,6 +306,7 @@ class EPWRegressionTests(unittest.TestCase):
 
         data['favorites'] = [
             {'addr': 'new.example', 'port': 5432, 'name': 'New EPW fav'}]
+        data['settings']['BetterParty_Theme'] = 'Holiday'
         payload = json.dumps(data)
         settings, favorites = namespace['_parse_settings_backup'](payload)
         namespace['_apply_settings_backup'](settings, favorites)
@@ -312,6 +316,8 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(saved['new.example@5432']['name'], 'New EPW fav')
         self.assertEqual(config['BetterParty_FriendsAuth2'], 'do-not-export')
         self.assertEqual(config.commit_count, 1)
+        self.assertEqual(namespace['_saved_themes'], ['Holiday'])
+        self.assertEqual(config['BetterParty_Theme'], 'Holiday')
         self.assertIs(config['BetterParty_MenuSnow'], True)
         self.assertEqual(
             config['BetterParty_MutedPlayers'],
@@ -1103,6 +1109,113 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(
             namespace['_display_chat_message'](
                 window, 'Guest: hello'), 'Guest: hello')
+
+    def test_theme_preference_round_trips_and_switches_after_restart(self):
+        with tempfile.TemporaryDirectory() as theme_dir:
+            config = _FakeConfig()
+            config['BetterParty_Theme'] = 'Aurora'
+            diagnostics = []
+            namespace = {
+                'babase': types.SimpleNamespace(app=types.SimpleNamespace(
+                    config=config,
+                    env=types.SimpleNamespace(
+                        python_directory_user=theme_dir))),
+                'os': os,
+                'json': json,
+                'tempfile': tempfile,
+                '__file__': str(pathlib.Path(theme_dir) / 'mod.py'),
+                '_CFG_THEME': 'BetterParty_Theme',
+                '_THEME_PREF_FORMAT': 'epw-theme-preference',
+                '_THEME_PREF_VERSION': 1,
+                '_THEME_PREF_FILENAME': 'Enhanced_PartyWindow.theme.json',
+                'THEMES': {'Aurora': {}, 'Holiday': {}, 'Frost': {}},
+                '_holiday_diagnostic': diagnostics.append,
+                '_print_exception': lambda message: self.fail(message),
+            }
+            _load_nodes(namespace, {
+                '_theme_preference_path', '_valid_theme_preference',
+                '_save_theme_preference', '_restore_theme_preference'})
+
+            save_theme = namespace['_save_theme_preference']
+            restore_theme = namespace['_restore_theme_preference']
+            self.assertTrue(save_theme('Holiday'))
+
+            # Simulate a fresh app config that lost the selected value.
+            config['BetterParty_Theme'] = 'Aurora'
+            self.assertEqual(restore_theme(), 'Holiday')
+            self.assertEqual(config['BetterParty_Theme'], 'Holiday')
+            self.assertEqual(config.commit_count, 1)
+            self.assertTrue(any(
+                'active theme: Holiday' in message
+                and 'EPW preference file' in message
+                for message in diagnostics))
+
+            self.assertTrue(save_theme('Frost'))
+            config['BetterParty_Theme'] = 'Holiday'
+            self.assertEqual(restore_theme(), 'Frost')
+            self.assertEqual(config['BetterParty_Theme'], 'Frost')
+
+            pref_path = namespace['_theme_preference_path']()
+            self.assertEqual(
+                json.loads(pathlib.Path(pref_path).read_text(encoding='utf-8')),
+                {'format': 'epw-theme-preference', 'version': 1,
+                 'theme': 'Frost'})
+            with self.assertRaises(ValueError):
+                save_theme('not-a-theme')
+
+    def test_theme_preference_seeds_and_recovers_from_invalid_file(self):
+        with tempfile.TemporaryDirectory() as theme_dir:
+            config = _FakeConfig()
+            config['BetterParty_Theme'] = 'Holiday'
+            diagnostics = []
+            namespace = {
+                'babase': types.SimpleNamespace(app=types.SimpleNamespace(
+                    config=config,
+                    env=types.SimpleNamespace(
+                        python_directory_user=theme_dir))),
+                'os': os,
+                'json': json,
+                'tempfile': tempfile,
+                '__file__': str(pathlib.Path(theme_dir) / 'mod.py'),
+                '_CFG_THEME': 'BetterParty_Theme',
+                '_THEME_PREF_FORMAT': 'epw-theme-preference',
+                '_THEME_PREF_VERSION': 1,
+                '_THEME_PREF_FILENAME': 'Enhanced_PartyWindow.theme.json',
+                'THEMES': {'Aurora': {}, 'Holiday': {}},
+                '_holiday_diagnostic': diagnostics.append,
+                '_print_exception': lambda message: self.fail(message),
+            }
+            _load_nodes(namespace, {
+                '_theme_preference_path', '_valid_theme_preference',
+                '_save_theme_preference', '_restore_theme_preference'})
+
+            restore_theme = namespace['_restore_theme_preference']
+            pref_path = pathlib.Path(namespace['_theme_preference_path']())
+            self.assertEqual(restore_theme(), 'Holiday')
+            self.assertTrue(pref_path.exists())
+
+            pref_path.write_text('{bad json', encoding='utf-8')
+            config['BetterParty_Theme'] = 'Aurora'
+            self.assertEqual(restore_theme(), 'Aurora')
+            payload = json.loads(pref_path.read_text(encoding='utf-8'))
+            self.assertEqual(payload['theme'], 'Aurora')
+            self.assertTrue(any(
+                'invalid saved theme preference' in message
+                for message in diagnostics))
+
+    def test_holiday_hook_setup_restores_theme_before_installing_hooks(self):
+        calls = []
+        namespace = {
+            '_restore_theme_preference': lambda: calls.append('restore'),
+            '_fr_install_holiday_logo_hook': lambda: calls.append('logo'),
+            '_fr_install_holiday_map_hook': lambda: calls.append('map'),
+        }
+        _load_nodes(namespace, {'_install_holiday_hooks'})
+        namespace['_install_holiday_hooks']()
+        namespace['_install_holiday_hooks']()
+        self.assertEqual(
+            calls,
+            ['restore', 'logo', 'map', 'restore', 'logo', 'map'])
 
     def test_holiday_replaces_native_bombsquad_logo_mark(self):
         star_texture = types.SimpleNamespace(get=lambda: 'native-star')
