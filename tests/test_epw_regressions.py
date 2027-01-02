@@ -1245,7 +1245,7 @@ class EPWRegressionTests(unittest.TestCase):
         star_texture = types.SimpleNamespace(get=lambda: 'native-star')
 
         class FakeMainMenuActivity:
-            _epw_holiday_logo_patch_version = 6  # Simulate the v3.65 hook.
+            _epw_holiday_logo_patch_version = 7  # Simulate the v3.66 hook.
 
             def __init__(self):
                 self._language = 'en'
@@ -1264,6 +1264,7 @@ class EPWRegressionTests(unittest.TestCase):
             'BetterParty_HolidayMenu': True,
         }
         namespace = {
+            'sys': sys,
             '_CFG_THEME': 'BetterParty_Theme',
             '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
             '_holiday_menu_enabled': (
@@ -1276,12 +1277,15 @@ class EPWRegressionTests(unittest.TestCase):
         }
         assets_module = types.ModuleType('bascenev1lib')
         assets_module.__path__ = []
-        assets_module._classicassets = types.SimpleNamespace(
+        mainmenu_module = types.ModuleType('bascenev1lib.mainmenu')
+        mainmenu_module._classicassets = types.SimpleNamespace(
             textures=types.SimpleNamespace(star=star_texture))
         namespace['_holiday_diagnostic'] = lambda _message: None
         _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
 
-        with mock.patch.dict(sys.modules, {'bascenev1lib': assets_module}):
+        with mock.patch.dict(sys.modules, {
+                'bascenev1lib': assets_module,
+                'bascenev1lib.mainmenu': mainmenu_module}):
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
             activity = FakeMainMenuActivity()
             activity._make_logo(10.0, 20.0, 1.0, 0.0)
@@ -1289,7 +1293,7 @@ class EPWRegressionTests(unittest.TestCase):
             self.assertEqual(activity._make_logo_call[2], 0.65)
             self.assertNotIn('custom_texture', activity._make_logo_call[4])
             self.assertEqual(
-                FakeMainMenuActivity._epw_holiday_logo_patch_version, 7)
+                FakeMainMenuActivity._epw_holiday_logo_patch_version, 8)
 
             config['BetterParty_HolidayMenu'] = False
             self.assertEqual(
@@ -1318,10 +1322,12 @@ class EPWRegressionTests(unittest.TestCase):
         }
         assets_module = types.ModuleType('bascenev1lib')
         assets_module.__path__ = []
-        assets_module._classicassets = types.SimpleNamespace(
+        mainmenu_module = types.ModuleType('bascenev1lib.mainmenu')
+        mainmenu_module._classicassets = types.SimpleNamespace(
             textures=types.SimpleNamespace(star=types.SimpleNamespace(
                 get=lambda: (_ for _ in ()).throw(KeyError('star')))))
         namespace = {
+            'sys': sys,
             '_CFG_THEME': 'BetterParty_Theme',
             '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
             '_holiday_menu_enabled': (
@@ -1332,7 +1338,9 @@ class EPWRegressionTests(unittest.TestCase):
                 app=types.SimpleNamespace(config=config)),
         }
         _load_nodes(namespace, {'_fr_install_holiday_logo_hook'})
-        with mock.patch.dict(sys.modules, {'bascenev1lib': assets_module}):
+        with mock.patch.dict(sys.modules, {
+                'bascenev1lib': assets_module,
+                'bascenev1lib.mainmenu': mainmenu_module}):
             namespace['_fr_install_holiday_logo_hook'](FakeMainMenuActivity)
 
             activity = FakeMainMenuActivity()
@@ -1396,7 +1404,7 @@ class EPWRegressionTests(unittest.TestCase):
         bs = types.SimpleNamespace(newnode=newnode)
 
         class FakeMainMenuActivity:
-            _epw_holiday_map_patch_version = 5  # Simulate the v3.64 hook.
+            _epw_holiday_map_patch_version = 6  # Simulate the v3.66 hook.
 
             def __init__(self):
                 self.globalsnode = globalsnode
@@ -1420,7 +1428,14 @@ class EPWRegressionTests(unittest.TestCase):
             return 'lake-frigid-preview'
 
         winter_texture_handle = types.SimpleNamespace(get=get_preview_texture)
+        mainmenu_module = types.ModuleType('bascenev1lib.mainmenu')
+        mainmenu_module._classiccatalogassets = types.SimpleNamespace(
+            textures=types.SimpleNamespace(
+                lake_frigid_preview=winter_texture_handle))
+        root_assets_module = types.ModuleType('bascenev1lib')
+        root_assets_module.__path__ = []
         namespace = {
+            'sys': sys,
             '_CFG_THEME': 'BetterParty_Theme',
             '_CFG_HOLIDAY_MENU': 'BetterParty_HolidayMenu',
             '_holiday_menu_enabled': (
@@ -1433,12 +1448,15 @@ class EPWRegressionTests(unittest.TestCase):
         }
         _load_nodes(namespace, {'_fr_install_holiday_map_hook'})
 
-        namespace['_fr_install_holiday_map_hook'](
-            FakeMainMenuActivity,
-            winter_texture_handle=winter_texture_handle,
-            maps_module=maps_module)
-        activity = FakeMainMenuActivity()
-        activity.on_transition_in()
+        with mock.patch.dict(sys.modules, {
+                'bascenev1lib': root_assets_module,
+                'bascenev1lib.mainmenu': mainmenu_module}):
+            namespace['_fr_install_holiday_map_hook'](
+                FakeMainMenuActivity,
+                winter_texture_handle=None,
+                maps_module=maps_module)
+            activity = FakeMainMenuActivity()
+            activity.on_transition_in()
         self.assertIsInstance(activity.map, FakeThePad)
         self.assertEqual(events, ['pad-preload', 'pad-assets', 'lake-assets'])
         self.assertEqual(created_nodes[0].attrs['mesh'], 'pad-mesh')
@@ -1454,7 +1472,7 @@ class EPWRegressionTests(unittest.TestCase):
         self.assertEqual(globalsnode.vignette_outer, (0.62, 0.70, 0.84))
         self.assertEqual(globalsnode.vignette_inner, (0.96, 0.98, 1.0))
         self.assertIs(maps_module.ThePad, FakeThePad)
-        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 6)
+        self.assertEqual(FakeMainMenuActivity._epw_holiday_map_patch_version, 7)
 
         lake_asset_missing['value'] = True
         preview_asset_missing['value'] = True

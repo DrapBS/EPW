@@ -77,7 +77,8 @@ from bauiv1lib.popup import PopupMenuWindow, PopupWindow
 # Updated: 3.63 > 3.64 (Make Holiday logo and menu assets Android-safe)
 # Updated: 3.64 > 3.65 (Persist Android theme and install menu hooks early)
 # Updated: 3.65 > 3.66 (Enable Holiday main-menu visuals by default)
-__version__ = 'v3.66'
+# Updated: 3.66 > 3.67 (Use main-menu asset handles on Android)
+__version__ = 'v3.67'
 
 # ── 1.8.x compat: suppress logic-thread warning in get_string_width ──────────
 # In 1.8.7+ calling get_string_width() from the logic thread prints a stack
@@ -7016,13 +7017,15 @@ def _epw_menu_snow_update(party: Any = None) -> None:
 
 def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
     try:
+        mainmenu_module = sys.modules.get('bascenev1lib.mainmenu')
         if activity_cls is None:
             import bascenev1lib.mainmenu as _mainmenu_activity
 
+            mainmenu_module = _mainmenu_activity
             activity_cls = _mainmenu_activity.MainMenuActivity
         # Use a version marker instead of a boolean here: a hot-reloaded EPW
         # module can encounter a class already patched by an older EPW copy.
-        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 7:
+        if getattr(activity_cls, '_epw_holiday_logo_patch_version', 0) >= 8:
             return
 
         current_get_logo_texture = activity_cls._get_custom_logo_tex
@@ -7036,7 +7039,13 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
 
         def _resolve_holiday_star_texture():
             """Resolve and touch the scene asset before using it in a logo."""
-            from bascenev1lib import _classicassets as _scene_assets
+            # mainmenu imports these handles itself. On Android the package
+            # root may not expose private asset modules to a second import,
+            # even though the menu module already has the working handle.
+            _scene_assets = getattr(
+                mainmenu_module, '_classicassets', None)
+            if _scene_assets is None:
+                from bascenev1lib import _classicassets as _scene_assets
 
             texture = getattr(_scene_assets.textures, 'star', None)
             if texture is None:
@@ -7110,7 +7119,7 @@ def _fr_install_holiday_logo_hook(activity_cls: Any = None) -> None:
         activity_cls._epw_holiday_logo_patch = True
         activity_cls._epw_holiday_logo_original = original_get_logo_texture
         activity_cls._epw_holiday_logo_original_make_logo = original_make_logo
-        activity_cls._epw_holiday_logo_patch_version = 7
+        activity_cls._epw_holiday_logo_patch_version = 8
         _holiday_diagnostic('logo hook installed')
     except Exception:
         _print_exception('Could not install Holiday BombSquad logo replacement')
@@ -7121,13 +7130,15 @@ def _fr_install_holiday_map_hook(
         winter_texture_handle: Any = None,
         maps_module: Any = None) -> None:
     try:
+        mainmenu_module = sys.modules.get('bascenev1lib.mainmenu')
         if activity_cls is None:
             import bascenev1lib.mainmenu as _mainmenu_activity
 
+            mainmenu_module = _mainmenu_activity
             activity_cls = _mainmenu_activity.MainMenuActivity
         if maps_module is None:
             import bascenev1lib.maps as maps_module
-        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 6:
+        if getattr(activity_cls, '_epw_holiday_map_patch_version', 0) >= 7:
             return
 
         original_on_transition_in = getattr(
@@ -7164,8 +7175,15 @@ def _fr_install_holiday_map_hook(
                     try:
                         handle = winter_texture_handle
                         if handle is None:
-                            from bascenev1lib import (
-                                _classiccatalogassets as _scene_catalog_assets)
+                            # Use the handle already loaded by mainmenu; the
+                            # Android package root may reject re-importing its
+                            # private catalog-asset module here.
+                            _scene_catalog_assets = getattr(
+                                mainmenu_module, '_classiccatalogassets', None)
+                            if _scene_catalog_assets is None:
+                                from bascenev1lib import (
+                                    _classiccatalogassets
+                                    as _scene_catalog_assets)
 
                             handle = (
                                 _scene_catalog_assets.textures
@@ -7209,7 +7227,7 @@ def _fr_install_holiday_map_hook(
 
         activity_cls.on_transition_in = _epw_on_transition_in
         activity_cls._epw_holiday_map_patch = True
-        activity_cls._epw_holiday_map_patch_version = 6
+        activity_cls._epw_holiday_map_patch_version = 7
         activity_cls._epw_holiday_map_original = original_on_transition_in
         _holiday_diagnostic('menu scene hook installed')
     except Exception:
